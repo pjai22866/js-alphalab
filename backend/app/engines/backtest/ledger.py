@@ -16,6 +16,8 @@ class Trade:
     r_multiple: float
     exit_reason: str
     both_touched_bar: bool
+    entry_bar_index: int
+    exit_bar_index: int
     entry_snapshot: dict = field(default_factory=dict)
 
 

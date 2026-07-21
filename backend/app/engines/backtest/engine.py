@@ -136,6 +136,7 @@ def _close_trade(
     fill_price: float,
     reason: str,
     both_touched: bool,
+    exit_bar_index: int,
     config: StrategyConfig,
 ) -> None:
     exit_commission = compute_commission(fill_price, position.qty, config.risk.commission_pct)
@@ -162,6 +163,8 @@ def _close_trade(
         r_multiple=r_multiple,
         exit_reason=reason,
         both_touched_bar=both_touched,
+        entry_bar_index=position.entry_bar_index,
+        exit_bar_index=exit_bar_index,
         entry_snapshot=position.entry_snapshot,
     )
     ledger.record_trade(trade)
@@ -211,7 +214,7 @@ def run_backtest(
             fill_price = apply_slippage(bar["open"], position.direction, "exit", config.risk.slippage_pct)
             _close_trade(
                 portfolio, ledger, position, entry_commissions.pop(symbol, 0.0),
-                ts, fill_price, "exit_rule", False, config,
+                ts, fill_price, "exit_rule", False, row_idx, config,
             )
             last_exit_row_idx[symbol] = row_idx
         pending_exits = []
@@ -299,7 +302,7 @@ def run_backtest(
                     reason = "trailing_stop"
                 _close_trade(
                     portfolio, ledger, position, entry_commissions.pop(symbol, 0.0),
-                    ts, fill_price, reason, exit_check["both_touched"], config,
+                    ts, fill_price, reason, exit_check["both_touched"], row_idx, config,
                 )
                 last_exit_row_idx[symbol] = row_idx
 
