@@ -9,11 +9,11 @@ def check_intrabar_exit(bar: dict, stop: float, target: float, direction: str) -
     o, h, low = bar["open"], bar["high"], bar["low"]
 
     if direction == "long":
-        stop_touched = low <= stop
-        target_touched = h >= target
+        stop_touched = bool(low <= stop)
+        target_touched = bool(h >= target)
     else:
-        stop_touched = h >= stop
-        target_touched = low <= target
+        stop_touched = bool(h >= stop)
+        target_touched = bool(low <= target)
 
     if not stop_touched and not target_touched:
         return None
@@ -21,7 +21,7 @@ def check_intrabar_exit(bar: dict, stop: float, target: float, direction: str) -
     both_touched = stop_touched and target_touched
 
     if stop_touched:
-        gapped = (o <= stop) if direction == "long" else (o >= stop)
+        gapped = bool((o <= stop) if direction == "long" else (o >= stop))
         fill_price = o if gapped else stop
         return {
             "exit_reason": "sl",

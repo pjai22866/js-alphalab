@@ -2,6 +2,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.engines.risk.schema import RiskConfig
+
 Operator = Literal[
     "crosses_above", "crosses_below", "gt", "lt", "gte", "lte", "eq", "rising", "falling"
 ]
@@ -83,7 +85,7 @@ class StrategyConfig(BaseModel):
     entry_short: RuleGroup | None = None
     exit_short: RuleGroup | None = None
     htf_filter: HTFFilter = Field(default_factory=HTFFilter)
-    risk: dict = Field(default_factory=dict)
+    risk: RiskConfig | None = None
 
     @model_validator(mode="after")
     def check_direction_rules(self):
