@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+
+# Env files
+.env
+.env.local
+
+# OS
+.DS_Store
+
+# Postgres data volume (if bind-mounted locally)
+pgdata/
+
+# Editors
+.vscode/
+.idea/
