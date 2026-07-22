@@ -10,6 +10,8 @@ function fmtDate(iso: string | null) {
   return new Date(iso).toLocaleDateString();
 }
 
+const thClass = "sticky top-0 z-10 bg-card pb-2 pt-1 text-left font-normal";
+
 export default function TradeTable({
   runId,
   symbolFilter,
@@ -59,53 +61,64 @@ export default function TradeTable({
 
   return (
     <div className="flex flex-col gap-4">
-      <Card>
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-border text-left text-text-secondary">
-              <th className="pb-2 font-normal">Symbol</th>
-              <th className="pb-2 font-normal">Dir</th>
-              <th className="pb-2 font-normal">Entry</th>
-              <th className="pb-2 font-normal">Exit</th>
-              <th className="pb-2 font-normal">R</th>
-              <th className="pb-2 font-normal">P&L</th>
-              <th className="pb-2 font-normal">Exit reason</th>
-            </tr>
-          </thead>
-          <tbody>
-            {trades.map((t) => (
-              <tr
-                key={t.id}
-                onClick={() => handleRowClick(t)}
-                className="cursor-pointer border-b border-border last:border-0 hover:bg-page"
-              >
-                <td className="py-2">{t.symbol}</td>
-                <td className="py-2 capitalize">{t.direction}</td>
-                <td className="py-2">
-                  {t.entry_price.toFixed(2)} <span className="text-text-secondary">{fmtDate(t.entry_ts)}</span>
-                </td>
-                <td className="py-2">
-                  {t.exit_price?.toFixed(2) ?? "—"}{" "}
-                  <span className="text-text-secondary">{fmtDate(t.exit_ts)}</span>
-                </td>
-                <td className={`py-2 ${t.r_multiple != null && t.r_multiple >= 0 ? "text-gain" : "text-loss"}`}>
-                  {t.r_multiple?.toFixed(2) ?? "—"}
-                </td>
-                <td className={`py-2 ${t.pnl != null && t.pnl >= 0 ? "text-gain" : "text-loss"}`}>
-                  {t.pnl?.toFixed(2) ?? "—"}
-                </td>
-                <td className="py-2 text-text-secondary">{t.exit_reason ?? "—"}</td>
+      <Card padded={false}>
+        <div className="max-h-[70vh] overflow-y-auto overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border text-text-secondary">
+                <th className={`${thClass} pl-5`}>Symbol</th>
+                <th className={thClass}>Dir</th>
+                <th className={thClass}>Entry</th>
+                <th className={thClass}>Exit</th>
+                <th className={thClass}>R</th>
+                <th className={thClass}>P&L</th>
+                <th className={`${thClass} pr-5`}>Exit reason</th>
               </tr>
-            ))}
-            {!loading && trades.length === 0 && (
-              <tr>
-                <td colSpan={7} className="py-4 text-center text-text-secondary">
-                  No trades found.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {trades.map((t) => (
+                <tr
+                  key={t.id}
+                  onClick={() => handleRowClick(t)}
+                  className="cursor-pointer border-b border-border transition-colors duration-150 last:border-0 hover:bg-hover"
+                >
+                  <td className="py-1.5 pl-5">{t.symbol}</td>
+                  <td className="py-1.5 capitalize">{t.direction}</td>
+                  <td className="font-data py-1.5">
+                    {t.entry_price.toFixed(2)}{" "}
+                    <span className="text-text-secondary">{fmtDate(t.entry_ts)}</span>
+                  </td>
+                  <td className="font-data py-1.5">
+                    {t.exit_price?.toFixed(2) ?? "—"}{" "}
+                    <span className="text-text-secondary">{fmtDate(t.exit_ts)}</span>
+                  </td>
+                  <td
+                    className={`font-data py-1.5 ${
+                      t.r_multiple != null && t.r_multiple >= 0 ? "text-gain" : "text-loss"
+                    }`}
+                  >
+                    {t.r_multiple?.toFixed(2) ?? "—"}
+                  </td>
+                  <td
+                    className={`font-data py-1.5 ${
+                      t.pnl != null && t.pnl >= 0 ? "text-gain" : "text-loss"
+                    }`}
+                  >
+                    {t.pnl?.toFixed(2) ?? "—"}
+                  </td>
+                  <td className="py-1.5 pr-5 text-text-secondary">{t.exit_reason ?? "—"}</td>
+                </tr>
+              ))}
+              {!loading && trades.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="py-4 text-center text-text-secondary">
+                    No trades found.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </Card>
 
       {selected && (
@@ -126,7 +139,7 @@ export default function TradeTable({
 
           <div className="mt-3 text-sm">
             <div className="mb-1 font-medium text-text-secondary">Why this trade fired</div>
-            <pre className="overflow-x-auto text-xs text-text-secondary">
+            <pre className="font-data overflow-x-auto text-xs text-text-secondary">
               {JSON.stringify(selected.entry_snapshot, null, 2)}
             </pre>
           </div>

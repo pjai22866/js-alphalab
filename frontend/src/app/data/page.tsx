@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { CheckCircle2 } from "lucide-react";
 import Card from "@/components/Card";
 import { api, CoverageOut, DataJobOut } from "@/lib/api";
 
@@ -32,7 +33,7 @@ export default function DataManagerPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Data Manager</h1>
+      <h1 className="text-3xl font-bold tracking-tight">Data Manager</h1>
 
       <Card>
         <div className="mb-3 text-sm font-medium text-text-secondary">Coverage</div>
@@ -49,10 +50,10 @@ export default function DataManagerPage() {
           <tbody>
             {coverage.map((c) => (
               <tr key={c.timeframe} className="border-b border-border last:border-0">
-                <td className="py-2 uppercase">{c.timeframe}</td>
+                <td className="font-data py-2 uppercase">{c.timeframe}</td>
                 <td className="py-2 text-text-secondary">{c.source}</td>
-                <td className="py-2">{c.symbols}</td>
-                <td className="py-2 text-text-secondary">
+                <td className="font-data py-2">{c.symbols}</td>
+                <td className="font-data py-2 text-text-secondary">
                   {c.earliest ? `${c.earliest} .. ${c.latest}` : "—"}
                 </td>
                 <td className="py-2">{statusBadge(c.status)}</td>
@@ -93,7 +94,10 @@ export default function DataManagerPage() {
                 <div className="mt-2 flex gap-4 text-xs text-text-secondary">
                   <span>throttle: ~25/min</span>
                   <span>failed chunks logged: {failedChunks}</span>
-                  <span>resumable ✓</span>
+                  <span className="flex items-center gap-1">
+                    <CheckCircle2 size={12} strokeWidth={1.75} />
+                    resumable
+                  </span>
                 </div>
               </div>
             );

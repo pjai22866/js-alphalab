@@ -44,7 +44,7 @@ export default function ResultsIndexPage() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Results</h1>
+        <h1 className="text-3xl font-bold tracking-tight">Results</h1>
         <div className="flex gap-2 text-sm">
           <button
             onClick={() => setSortBy("created_at")}
@@ -90,9 +90,9 @@ export default function ResultsIndexPage() {
                   </Link>
                 </td>
                 <td className="py-2">{formatStatus(run)}</td>
-                <td className="py-2">{run.sharpe != null ? run.sharpe.toFixed(2) : "—"}</td>
+                <td className="font-data py-2">{run.sharpe != null ? run.sharpe.toFixed(2) : "—"}</td>
                 <td
-                  className={`py-2 ${
+                  className={`font-data py-2 ${
                     run.net_pnl_pct != null
                       ? run.net_pnl_pct >= 0
                         ? "text-gain"
@@ -102,10 +102,10 @@ export default function ResultsIndexPage() {
                 >
                   {run.net_pnl_pct != null ? `${run.net_pnl_pct.toFixed(2)}%` : "—"}
                 </td>
-                <td className="py-2 text-loss">
+                <td className="font-data py-2 text-loss">
                   {run.max_dd_pct != null ? `${run.max_dd_pct.toFixed(2)}%` : "—"}
                 </td>
-                <td className="py-2 text-text-secondary">{formatDate(run.created_at)}</td>
+                <td className="font-data py-2 text-text-secondary">{formatDate(run.created_at)}</td>
               </tr>
             ))}
             {!loading && runs.length === 0 && (

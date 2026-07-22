@@ -17,11 +17,11 @@ export default function TradeExplorerPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-semibold">Trade Explorer</h1>
+      <h1 className="text-3xl font-bold tracking-tight">Trade Explorer</h1>
 
-      <div className="flex flex-wrap items-center gap-3 text-sm">
+      <div className="sticky top-0 z-10 -mx-8 flex flex-wrap items-center gap-3 border-b border-border bg-page px-8 py-3 text-sm">
         <select
-          className="rounded border border-border bg-card px-2 py-1"
+          className="rounded-md border border-border bg-card px-2 py-1 transition-colors duration-150 focus:border-border-strong focus:outline-none"
           value={runId ?? ""}
           onChange={(e) => setRunId(e.target.value ? Number(e.target.value) : undefined)}
         >
@@ -35,7 +35,7 @@ export default function TradeExplorerPage() {
 
         <input
           placeholder="Symbol"
-          className="w-32 rounded border border-border bg-card px-2 py-1"
+          className="font-data w-32 rounded-md border border-border bg-card px-2 py-1 transition-colors duration-150 focus:border-border-strong focus:outline-none"
           value={symbol}
           onChange={(e) => setSymbol(e.target.value.toUpperCase())}
         />
@@ -45,7 +45,7 @@ export default function TradeExplorerPage() {
             <button
               key={w}
               onClick={() => setWinFilter(w)}
-              className={`rounded-full px-3 py-1 ${
+              className={`rounded-full px-3 py-1 transition-colors duration-150 ${
                 winFilter === w
                   ? "bg-accent-pill-bg text-accent-pill-text"
                   : "border border-border text-text-secondary"
@@ -57,7 +57,7 @@ export default function TradeExplorerPage() {
         </div>
 
         <select
-          className="rounded border border-border bg-card px-2 py-1"
+          className="rounded-md border border-border bg-card px-2 py-1 transition-colors duration-150 focus:border-border-strong focus:outline-none"
           value={exitReason}
           onChange={(e) => setExitReason(e.target.value)}
         >

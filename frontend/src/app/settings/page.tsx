@@ -32,14 +32,14 @@ export default function SettingsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Settings</h1>
+      <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
 
       <Card>
         <div className="mb-3 text-sm font-medium text-text-secondary">Upstox</div>
         <div className="flex flex-col gap-2 text-sm">
           <div className="flex items-center gap-3">
             <span className="w-40 text-text-secondary">API key</span>
-            <span className="font-mono">{settings.upstox_api_key_masked}</span>
+            <span className="font-data">{settings.upstox_api_key_masked}</span>
           </div>
           <div className="flex items-center gap-3">
             <span className="w-40 text-text-secondary">Token status</span>
@@ -55,7 +55,7 @@ export default function SettingsPage() {
             <span className="w-40 text-text-secondary">Default capital</span>
             <input
               type="number"
-              className="w-40 rounded border border-border bg-page px-2 py-1"
+              className="font-data w-40 rounded-md border border-border bg-page px-2 py-1 transition-colors duration-150 focus:border-border-strong focus:outline-none"
               value={settings.default_capital}
               onChange={(e) => setSettings({ ...settings, default_capital: Number(e.target.value) })}
             />
@@ -65,7 +65,7 @@ export default function SettingsPage() {
             <input
               type="number"
               step="0.01"
-              className="w-40 rounded border border-border bg-page px-2 py-1"
+              className="font-data w-40 rounded-md border border-border bg-page px-2 py-1 transition-colors duration-150 focus:border-border-strong focus:outline-none"
               value={settings.default_commission_pct}
               onChange={(e) => setSettings({ ...settings, default_commission_pct: Number(e.target.value) })}
             />
@@ -75,7 +75,7 @@ export default function SettingsPage() {
             <input
               type="number"
               step="0.01"
-              className="w-40 rounded border border-border bg-page px-2 py-1"
+              className="font-data w-40 rounded-md border border-border bg-page px-2 py-1 transition-colors duration-150 focus:border-border-strong focus:outline-none"
               value={settings.default_slippage_pct}
               onChange={(e) => setSettings({ ...settings, default_slippage_pct: Number(e.target.value) })}
             />
@@ -85,7 +85,7 @@ export default function SettingsPage() {
             <input
               type="number"
               step="0.1"
-              className="w-40 rounded border border-border bg-page px-2 py-1"
+              className="font-data w-40 rounded-md border border-border bg-page px-2 py-1 transition-colors duration-150 focus:border-border-strong focus:outline-none"
               value={settings.rf_annual}
               onChange={(e) => setSettings({ ...settings, rf_annual: Number(e.target.value) })}
             />

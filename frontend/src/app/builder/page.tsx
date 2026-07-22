@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import Card from "@/components/Card";
 import RuleGroupEditor from "@/components/RuleGroupEditor";
 import { api, CoverageOut, RuleGroup, StrategyConfig } from "@/lib/api";
@@ -23,7 +24,7 @@ function Pill({
     <button
       type="button"
       onClick={onClick}
-      className={`rounded-full px-3 py-1 text-sm transition-colors ${
+      className={`rounded-full px-3 py-1 text-sm transition-colors duration-150 ${
         active ? "bg-accent-pill-bg text-accent-pill-text" : "border border-border text-text-secondary"
       }`}
     >
@@ -31,6 +32,36 @@ function Pill({
     </button>
   );
 }
+
+function Step({
+  index,
+  title,
+  isLast = false,
+  children,
+}: {
+  index: number;
+  title: string;
+  isLast?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex gap-4">
+      <div className="flex flex-col items-center">
+        <div className="font-data flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border-strong bg-panel text-xs text-text-secondary">
+          {index}
+        </div>
+        {!isLast && <div className="mt-1 w-px flex-1 bg-border" />}
+      </div>
+      <div className="flex-1 pb-8">
+        <div className="mb-3 text-sm font-semibold text-text">{title}</div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const inputClass =
+  "font-data rounded-md border border-border bg-page px-2 py-1 transition-colors duration-150 focus:border-border-strong focus:outline-none";
 
 export default function BuilderPage() {
   const router = useRouter();
@@ -219,361 +250,375 @@ export default function BuilderPage() {
   return (
     <div className="flex flex-col gap-6 pb-16">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Strategy Builder</h1>
+        <h1 className="text-3xl font-bold tracking-tight">Strategy Builder</h1>
         <button
           onClick={handleSaveTemplate}
-          className="rounded-md border border-border px-3 py-1.5 text-sm text-text-secondary hover:text-text"
+          className="rounded-md border border-border px-3 py-1.5 text-sm text-text-secondary transition-colors duration-150 hover:bg-hover hover:text-text"
         >
           Save as template
         </button>
       </div>
 
-      {error && <div className="rounded border border-loss/50 bg-loss/10 p-3 text-sm text-loss">{error}</div>}
-
-      <Card>
-        <div className="mb-3 text-sm font-medium text-text-secondary">Setup</div>
-        <div className="flex flex-col gap-3">
-          <label className="flex items-center gap-3 text-sm">
-            Name
-            <input
-              className="flex-1 rounded border border-border bg-page px-2 py-1"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </label>
-
-          <div className="flex items-center gap-3 text-sm">
-            Universe <span className="text-text-secondary">Nifty 500 (fixed in V1)</span>
-          </div>
-
-          <div className="flex items-center gap-2 text-sm">
-            Timeframe
-            {TIMEFRAMES.map((tf) => (
-              <Pill key={tf} active={timeframe === tf} onClick={() => setTimeframe(tf)}>
-                {tf}
-              </Pill>
-            ))}
-          </div>
-          {(() => {
-            const selected = coverage.find((c) => c.timeframe === timeframe);
-            if (!selected || selected.status === "ok") return null;
-            return (
-              <p className="text-xs text-warning">
-                {selected.status === "none"
-                  ? `${timeframe}: no data backfilled yet -- a run here will produce no trades.`
-                  : `${timeframe}: only ${selected.symbols}/500 symbols backfilled so far -- results will be based on a partial universe.`}
-              </p>
-            );
-          })()}
-
-          <div className="flex items-center gap-3 text-sm">
-            Date range
-            <input
-              type="date"
-              className="rounded border border-border bg-page px-2 py-1"
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-            />
-            to
-            <input
-              type="date"
-              className="rounded border border-border bg-page px-2 py-1"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-            />
-          </div>
-
-          <div className="flex items-center gap-2 text-sm">
-            Direction
-            {DIRECTIONS.map((d) => (
-              <Pill key={d} active={direction === d} onClick={() => setDirection(d)}>
-                {d}
-              </Pill>
-            ))}
-          </div>
-        </div>
-      </Card>
-
-      {direction !== "short" && (
-        <Card>
-          <div className="mb-1 text-sm font-medium text-text-secondary">Entry rules (long)</div>
-          <p className="mb-3 text-xs text-text-secondary">
-            Combine conditions with AND; add an OR group for alternatives.
-          </p>
-          <RuleGroupEditor value={entryLong} onChange={setEntryLong} minConditions={1} />
-        </Card>
+      {error && (
+        <div className="rounded-lg border border-loss/30 bg-loss/10 p-3 text-sm text-loss">{error}</div>
       )}
 
-      {direction !== "long" && (
+      <Step index={1} title="Setup">
         <Card>
-          <div className="mb-1 text-sm font-medium text-text-secondary">Entry rules (short)</div>
-          <p className="mb-3 text-xs text-text-secondary">
-            Combine conditions with AND; add an OR group for alternatives.
-          </p>
-          <RuleGroupEditor value={entryShort} onChange={setEntryShort} minConditions={1} />
-        </Card>
-      )}
+          <div className="flex flex-col gap-3">
+            <label className="flex items-center gap-3 text-sm">
+              Name
+              <input
+                className={`flex-1 ${inputClass}`}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </label>
 
-      <Card>
-        <button
-          type="button"
-          onClick={() => setShowExit((v) => !v)}
-          className="text-sm font-medium text-text-secondary"
-        >
-          {showExit ? "▾" : "▸"} Exit rules (optional)
-        </button>
-        {showExit && (
-          <div className="mt-3 flex flex-col gap-4">
-            {direction !== "short" && (
-              <div>
-                <div className="mb-2 text-xs text-text-secondary">Exit long</div>
-                <RuleGroupEditor value={exitLong} onChange={setExitLong} />
-              </div>
-            )}
-            {direction !== "long" && (
-              <div>
-                <div className="mb-2 text-xs text-text-secondary">Exit short</div>
-                <RuleGroupEditor value={exitShort} onChange={setExitShort} />
-              </div>
-            )}
-          </div>
-        )}
-      </Card>
-
-      <Card>
-        <button
-          type="button"
-          onClick={() => setHtfExpanded((v) => !v)}
-          className="text-sm font-medium text-text-secondary"
-        >
-          {htfExpanded ? "▾" : "▸"} HTF filter (optional, off by default)
-        </button>
-        {htfExpanded && (
-          <div className="mt-3 flex flex-col gap-3">
-            <p className="text-xs text-text-secondary">
-              Only take trades when a higher timeframe is also trending your way. Uses the last
-              fully closed higher-timeframe bar, so it never looks ahead.
-            </p>
-            <div className="flex items-center gap-2 text-sm">
-              Enabled
-              <Pill active={!htfEnabled} onClick={() => setHtfEnabled(false)}>
-                off
-              </Pill>
-              <Pill
-                active={htfEnabled}
-                onClick={() => {
-                  setHtfEnabled(true);
-                  if (htfRules.all.length === 0) {
-                    setHtfRules({
-                      all: [{ left: { ind: "ema", period: 50 }, op: "rising", bars: 3 }],
-                    });
-                  }
-                }}
-              >
-                on
-              </Pill>
+            <div className="flex items-center gap-3 text-sm">
+              Universe <span className="text-text-secondary">Nifty 500 (fixed in V1)</span>
             </div>
-            {htfEnabled && (
-              <>
-                <div className="flex items-center gap-2 text-sm">
-                  HTF timeframe
-                  {TIMEFRAMES.filter((tf) => tf !== timeframe).map((tf) => (
-                    <Pill key={tf} active={htfTimeframe === tf} onClick={() => setHtfTimeframe(tf)}>
-                      {tf}
-                    </Pill>
-                  ))}
-                </div>
-                <RuleGroupEditor value={htfRules} onChange={setHtfRules} />
-              </>
-            )}
-          </div>
-        )}
-      </Card>
 
-      <Card>
-        <div className="mb-1 text-sm font-medium text-text-secondary">Risk</div>
-        <p className="mb-3 text-xs text-text-secondary">
-          Stop-loss, target, sizing, and costs applied to every trade this strategy takes.
-        </p>
-        <div className="grid grid-cols-2 gap-4 text-sm">
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-2">
-              SL type
-              {(["fixed", "atr", "swing"] as const).map((t) => (
-                <Pill key={t} active={stopType === t} onClick={() => setStopType(t)}>
-                  {t}
+            <div className="flex items-center gap-2 text-sm">
+              Timeframe
+              {TIMEFRAMES.map((tf) => (
+                <Pill key={tf} active={timeframe === tf} onClick={() => setTimeframe(tf)}>
+                  {tf}
                 </Pill>
               ))}
             </div>
-            {stopType === "fixed" && (
-              <label className="flex items-center gap-2">
-                Stop %
-                <input
-                  type="number"
-                  className="w-20 rounded border border-border bg-page px-2 py-1"
-                  value={stopPct}
-                  onChange={(e) => setStopPct(Number(e.target.value))}
-                />
-              </label>
-            )}
-            {stopType === "atr" && (
-              <div className="flex items-center gap-3">
-                <label className="flex items-center gap-2">
-                  Period
-                  <input
-                    type="number"
-                    className="w-16 rounded border border-border bg-page px-2 py-1"
-                    value={atrPeriod}
-                    onChange={(e) => setAtrPeriod(Number(e.target.value))}
-                  />
-                </label>
-                <label className="flex items-center gap-2">
-                  Mult
-                  <input
-                    type="number"
-                    step="0.1"
-                    className="w-16 rounded border border-border bg-page px-2 py-1"
-                    value={atrMult}
-                    onChange={(e) => setAtrMult(Number(e.target.value))}
-                  />
-                </label>
-              </div>
-            )}
-            {stopType === "swing" && (
-              <div className="flex items-center gap-3">
-                <label className="flex items-center gap-2">
-                  N bars
-                  <input
-                    type="number"
-                    className="w-16 rounded border border-border bg-page px-2 py-1"
-                    value={swingPeriod}
-                    onChange={(e) => setSwingPeriod(Number(e.target.value))}
-                  />
-                </label>
-                <label className="flex items-center gap-2">
-                  Buffer %
-                  <input
-                    type="number"
-                    step="0.1"
-                    className="w-16 rounded border border-border bg-page px-2 py-1"
-                    value={swingBuffer}
-                    onChange={(e) => setSwingBuffer(Number(e.target.value))}
-                  />
-                </label>
-              </div>
-            )}
-          </div>
+            {(() => {
+              const selected = coverage.find((c) => c.timeframe === timeframe);
+              if (!selected || selected.status === "ok") return null;
+              return (
+                <p className="text-xs text-warning">
+                  {selected.status === "none"
+                    ? `${timeframe}: no data backfilled yet -- a run here will produce no trades.`
+                    : `${timeframe}: only ${selected.symbols}/500 symbols backfilled so far -- results will be based on a partial universe.`}
+                </p>
+              );
+            })()}
 
-          <label className="flex items-center gap-2">
-            Target RR
-            <input
-              type="number"
-              step="0.1"
-              className="w-20 rounded border border-border bg-page px-2 py-1"
-              value={targetRR}
-              onChange={(e) => setTargetRR(Number(e.target.value))}
-            />
-          </label>
-
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-2">
-              Trailing
-              <Pill active={!trailingEnabled} onClick={() => setTrailingEnabled(false)}>
-                off
-              </Pill>
-              <Pill active={trailingEnabled} onClick={() => setTrailingEnabled(true)}>
-                on
-              </Pill>
+            <div className="flex items-center gap-3 text-sm">
+              Date range
+              <input
+                type="date"
+                className={inputClass}
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+              />
+              to
+              <input
+                type="date"
+                className={inputClass}
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+              />
             </div>
-            {trailingEnabled && (
-              <div className="flex flex-wrap items-center gap-3">
-                <label className="flex items-center gap-2">
-                  Period
-                  <input
-                    type="number"
-                    className="w-16 rounded border border-border bg-page px-2 py-1"
-                    value={trailingPeriod}
-                    onChange={(e) => setTrailingPeriod(Number(e.target.value))}
-                  />
-                </label>
-                <label className="flex items-center gap-2">
-                  Mult
-                  <input
-                    type="number"
-                    step="0.1"
-                    className="w-16 rounded border border-border bg-page px-2 py-1"
-                    value={trailingMult}
-                    onChange={(e) => setTrailingMult(Number(e.target.value))}
-                  />
-                </label>
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={trailingAfter1R}
-                    onChange={(e) => setTrailingAfter1R(e.target.checked)}
-                  />
-                  activate after +1R
-                </label>
-              </div>
-            )}
-          </div>
 
-          <label className="flex items-center gap-2">
-            Risk %
-            <input
-              type="number"
-              step="0.1"
-              className="w-20 rounded border border-border bg-page px-2 py-1"
-              value={riskPct}
-              onChange={(e) => setRiskPct(Number(e.target.value))}
-            />
-          </label>
-          <label className="flex items-center gap-2">
-            Capital
-            <input
-              type="number"
-              className="w-32 rounded border border-border bg-page px-2 py-1"
-              value={capital}
-              onChange={(e) => setCapital(Number(e.target.value))}
-            />
-          </label>
-          <label className="flex items-center gap-2">
-            Commission %
-            <input
-              type="number"
-              step="0.01"
-              className="w-20 rounded border border-border bg-page px-2 py-1"
-              value={commissionPct}
-              onChange={(e) => setCommissionPct(Number(e.target.value))}
-            />
-          </label>
-          <label className="flex items-center gap-2">
-            Slippage %
-            <input
-              type="number"
-              step="0.01"
-              className="w-20 rounded border border-border bg-page px-2 py-1"
-              value={slippagePct}
-              onChange={(e) => setSlippagePct(Number(e.target.value))}
-            />
-          </label>
-          <label className="flex items-center gap-2">
-            Max open positions
-            <input
-              type="number"
-              className="w-20 rounded border border-border bg-page px-2 py-1"
-              value={maxOpenPositions}
-              onChange={(e) => setMaxOpenPositions(Number(e.target.value))}
-            />
-          </label>
+            <div className="flex items-center gap-2 text-sm">
+              Direction
+              {DIRECTIONS.map((d) => (
+                <Pill key={d} active={direction === d} onClick={() => setDirection(d)}>
+                  {d}
+                </Pill>
+              ))}
+            </div>
+          </div>
+        </Card>
+      </Step>
+
+      <Step index={2} title="Entry rules">
+        <div className="flex flex-col gap-4">
+          {direction !== "short" && (
+            <Card>
+              <div className="mb-1 text-sm font-medium text-text-secondary">Long</div>
+              <p className="mb-3 text-xs text-text-secondary">
+                Combine conditions with AND; add an OR group for alternatives.
+              </p>
+              <RuleGroupEditor value={entryLong} onChange={setEntryLong} minConditions={1} />
+            </Card>
+          )}
+
+          {direction !== "long" && (
+            <Card>
+              <div className="mb-1 text-sm font-medium text-text-secondary">Short</div>
+              <p className="mb-3 text-xs text-text-secondary">
+                Combine conditions with AND; add an OR group for alternatives.
+              </p>
+              <RuleGroupEditor value={entryShort} onChange={setEntryShort} minConditions={1} />
+            </Card>
+          )}
         </div>
-      </Card>
+      </Step>
+
+      <Step index={3} title="Exit rules (optional)">
+        <Card>
+          <button
+            type="button"
+            onClick={() => setShowExit((v) => !v)}
+            className="flex items-center gap-1.5 text-sm text-text-secondary transition-colors duration-150 hover:text-text"
+          >
+            {showExit ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            Configure exit rules
+          </button>
+          {showExit && (
+            <div className="mt-3 flex flex-col gap-4">
+              {direction !== "short" && (
+                <div>
+                  <div className="mb-2 text-xs text-text-secondary">Exit long</div>
+                  <RuleGroupEditor value={exitLong} onChange={setExitLong} />
+                </div>
+              )}
+              {direction !== "long" && (
+                <div>
+                  <div className="mb-2 text-xs text-text-secondary">Exit short</div>
+                  <RuleGroupEditor value={exitShort} onChange={setExitShort} />
+                </div>
+              )}
+            </div>
+          )}
+        </Card>
+      </Step>
+
+      <Step index={4} title="Risk">
+        <Card>
+          <p className="mb-3 text-xs text-text-secondary">
+            Stop-loss, target, sizing, and costs applied to every trade this strategy takes.
+          </p>
+          <div className="grid grid-cols-2 gap-4 text-sm">
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-2">
+                SL type
+                {(["fixed", "atr", "swing"] as const).map((t) => (
+                  <Pill key={t} active={stopType === t} onClick={() => setStopType(t)}>
+                    {t}
+                  </Pill>
+                ))}
+              </div>
+              {stopType === "fixed" && (
+                <label className="flex items-center gap-2">
+                  Stop %
+                  <input
+                    type="number"
+                    className={`w-20 ${inputClass}`}
+                    value={stopPct}
+                    onChange={(e) => setStopPct(Number(e.target.value))}
+                  />
+                </label>
+              )}
+              {stopType === "atr" && (
+                <div className="flex items-center gap-3">
+                  <label className="flex items-center gap-2">
+                    Period
+                    <input
+                      type="number"
+                      className={`w-16 ${inputClass}`}
+                      value={atrPeriod}
+                      onChange={(e) => setAtrPeriod(Number(e.target.value))}
+                    />
+                  </label>
+                  <label className="flex items-center gap-2">
+                    Mult
+                    <input
+                      type="number"
+                      step="0.1"
+                      className={`w-16 ${inputClass}`}
+                      value={atrMult}
+                      onChange={(e) => setAtrMult(Number(e.target.value))}
+                    />
+                  </label>
+                </div>
+              )}
+              {stopType === "swing" && (
+                <div className="flex items-center gap-3">
+                  <label className="flex items-center gap-2">
+                    N bars
+                    <input
+                      type="number"
+                      className={`w-16 ${inputClass}`}
+                      value={swingPeriod}
+                      onChange={(e) => setSwingPeriod(Number(e.target.value))}
+                    />
+                  </label>
+                  <label className="flex items-center gap-2">
+                    Buffer %
+                    <input
+                      type="number"
+                      step="0.1"
+                      className={`w-16 ${inputClass}`}
+                      value={swingBuffer}
+                      onChange={(e) => setSwingBuffer(Number(e.target.value))}
+                    />
+                  </label>
+                </div>
+              )}
+            </div>
+
+            <label className="flex items-center gap-2">
+              Target RR
+              <input
+                type="number"
+                step="0.1"
+                className={`w-20 ${inputClass}`}
+                value={targetRR}
+                onChange={(e) => setTargetRR(Number(e.target.value))}
+              />
+            </label>
+
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-2">
+                Trailing
+                <Pill active={!trailingEnabled} onClick={() => setTrailingEnabled(false)}>
+                  off
+                </Pill>
+                <Pill active={trailingEnabled} onClick={() => setTrailingEnabled(true)}>
+                  on
+                </Pill>
+              </div>
+              {trailingEnabled && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="flex items-center gap-2">
+                    Period
+                    <input
+                      type="number"
+                      className={`w-16 ${inputClass}`}
+                      value={trailingPeriod}
+                      onChange={(e) => setTrailingPeriod(Number(e.target.value))}
+                    />
+                  </label>
+                  <label className="flex items-center gap-2">
+                    Mult
+                    <input
+                      type="number"
+                      step="0.1"
+                      className={`w-16 ${inputClass}`}
+                      value={trailingMult}
+                      onChange={(e) => setTrailingMult(Number(e.target.value))}
+                    />
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={trailingAfter1R}
+                      onChange={(e) => setTrailingAfter1R(e.target.checked)}
+                    />
+                    activate after +1R
+                  </label>
+                </div>
+              )}
+            </div>
+
+            <label className="flex items-center gap-2">
+              Risk %
+              <input
+                type="number"
+                step="0.1"
+                className={`w-20 ${inputClass}`}
+                value={riskPct}
+                onChange={(e) => setRiskPct(Number(e.target.value))}
+              />
+            </label>
+            <label className="flex items-center gap-2">
+              Capital
+              <input
+                type="number"
+                className={`w-32 ${inputClass}`}
+                value={capital}
+                onChange={(e) => setCapital(Number(e.target.value))}
+              />
+            </label>
+            <label className="flex items-center gap-2">
+              Commission %
+              <input
+                type="number"
+                step="0.01"
+                className={`w-20 ${inputClass}`}
+                value={commissionPct}
+                onChange={(e) => setCommissionPct(Number(e.target.value))}
+              />
+            </label>
+            <label className="flex items-center gap-2">
+              Slippage %
+              <input
+                type="number"
+                step="0.01"
+                className={`w-20 ${inputClass}`}
+                value={slippagePct}
+                onChange={(e) => setSlippagePct(Number(e.target.value))}
+              />
+            </label>
+            <label className="flex items-center gap-2">
+              Max open positions
+              <input
+                type="number"
+                className={`w-20 ${inputClass}`}
+                value={maxOpenPositions}
+                onChange={(e) => setMaxOpenPositions(Number(e.target.value))}
+              />
+            </label>
+          </div>
+        </Card>
+      </Step>
+
+      <Step index={5} title="Filters" isLast>
+        <Card>
+          <button
+            type="button"
+            onClick={() => setHtfExpanded((v) => !v)}
+            className="flex items-center gap-1.5 text-sm text-text-secondary transition-colors duration-150 hover:text-text"
+          >
+            {htfExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            HTF filter (optional, off by default)
+          </button>
+          {htfExpanded && (
+            <div className="mt-3 flex flex-col gap-3">
+              <p className="text-xs text-text-secondary">
+                Only take trades when a higher timeframe is also trending your way. Uses the last
+                fully closed higher-timeframe bar, so it never looks ahead.
+              </p>
+              <div className="flex items-center gap-2 text-sm">
+                Enabled
+                <Pill active={!htfEnabled} onClick={() => setHtfEnabled(false)}>
+                  off
+                </Pill>
+                <Pill
+                  active={htfEnabled}
+                  onClick={() => {
+                    setHtfEnabled(true);
+                    if (htfRules.all.length === 0) {
+                      setHtfRules({
+                        all: [{ left: { ind: "ema", period: 50 }, op: "rising", bars: 3 }],
+                      });
+                    }
+                  }}
+                >
+                  on
+                </Pill>
+              </div>
+              {htfEnabled && (
+                <>
+                  <div className="flex items-center gap-2 text-sm">
+                    HTF timeframe
+                    {TIMEFRAMES.filter((tf) => tf !== timeframe).map((tf) => (
+                      <Pill key={tf} active={htfTimeframe === tf} onClick={() => setHtfTimeframe(tf)}>
+                        {tf}
+                      </Pill>
+                    ))}
+                  </div>
+                  <RuleGroupEditor value={htfRules} onChange={setHtfRules} />
+                </>
+              )}
+            </div>
+          )}
+        </Card>
+      </Step>
 
       <div className="flex justify-end">
         <button
           onClick={handleRun}
           disabled={running}
-          className="rounded-md bg-accent px-5 py-2 text-sm font-medium text-page hover:opacity-90 disabled:opacity-50"
+          className="rounded-lg bg-accent px-5 py-2 text-sm font-medium text-page transition-opacity duration-150 hover:opacity-90 disabled:opacity-50"
         >
           {running ? "Starting..." : "Run backtest"}
         </button>

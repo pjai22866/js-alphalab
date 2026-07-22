@@ -105,7 +105,7 @@ export default function ResultsPage() {
     <div className="flex flex-col gap-6">
       <div className="flex items-start justify-between">
         <div>
-          <h1 className="text-2xl font-semibold">
+          <h1 className="text-3xl font-bold tracking-tight">
             {strategy?.name ?? `Strategy #${run.strategy_id}`} · Run #{run.id}
           </h1>
           <div className="text-sm text-text-secondary">

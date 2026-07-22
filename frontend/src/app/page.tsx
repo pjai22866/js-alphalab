@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { Trophy, Activity, HeartPulse } from "lucide-react";
 import Card from "@/components/Card";
 import MetricCard from "@/components/MetricCard";
 import { api, DataJobOut, RunOut, StrategyOut } from "@/lib/api";
@@ -58,11 +59,12 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Dashboard</h1>
+    <div className="flex flex-col gap-8">
+      <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
 
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-3 gap-5">
         <MetricCard
+          icon={Trophy}
           label="Best strategy by Sharpe"
           value={
             bestRun && bestRun.sharpe != null
@@ -70,8 +72,9 @@ export default function DashboardPage() {
               : "—"
           }
         />
-        <MetricCard label="Runs this week" value={String(runsThisWeek)} />
+        <MetricCard icon={Activity} label="Runs this week" value={String(runsThisWeek)} />
         <MetricCard
+          icon={HeartPulse}
           label="Data health"
           value={dataHealthy ? "OK" : "Attention needed"}
           tone={dataHealthy ? "gain" : "loss"}
@@ -79,33 +82,36 @@ export default function DashboardPage() {
       </div>
 
       <Card>
-        <div className="mb-3 text-sm font-medium text-text-secondary">Recent runs</div>
+        <div className="mb-4 text-sm font-semibold text-text-secondary">Recent runs</div>
         <table className="w-full text-sm">
           <thead>
             <tr className="text-left text-text-secondary border-b border-border">
-              <th className="pb-2 font-normal">Strategy</th>
-              <th className="pb-2 font-normal">Status</th>
-              <th className="pb-2 font-normal">Sharpe</th>
-              <th className="pb-2 font-normal">Net P&L</th>
-              <th className="pb-2 font-normal">Date</th>
+              <th className="pb-3 font-normal">Strategy</th>
+              <th className="pb-3 font-normal">Status</th>
+              <th className="pb-3 font-normal">Sharpe</th>
+              <th className="pb-3 font-normal">Net P&L</th>
+              <th className="pb-3 font-normal">Date</th>
             </tr>
           </thead>
           <tbody>
             {runs.map((run) => (
-              <tr key={run.id} className="border-b border-border last:border-0">
-                <td className="py-2">
+              <tr
+                key={run.id}
+                className="border-b border-border last:border-0 transition-colors duration-150 hover:bg-hover"
+              >
+                <td className="py-3">
                   <Link href={`/results/${run.id}`} className="hover:text-accent">
                     {strategies[run.strategy_id]?.name ?? `Strategy #${run.strategy_id}`}
                   </Link>
                 </td>
-                <td className="py-2">
+                <td className="py-3">
                   {run.status === "running"
                     ? `Running - ${run.progress_pct}%`
                     : run.status.charAt(0).toUpperCase() + run.status.slice(1)}
                 </td>
-                <td className="py-2">{run.sharpe != null ? run.sharpe.toFixed(2) : "—"}</td>
+                <td className="font-data py-3">{run.sharpe != null ? run.sharpe.toFixed(2) : "—"}</td>
                 <td
-                  className={`py-2 ${
+                  className={`font-data py-3 ${
                     run.net_pnl_pct != null
                       ? run.net_pnl_pct >= 0
                         ? "text-gain"
@@ -115,12 +121,12 @@ export default function DashboardPage() {
                 >
                   {run.net_pnl_pct != null ? `${run.net_pnl_pct.toFixed(2)}%` : "—"}
                 </td>
-                <td className="py-2 text-text-secondary">{formatDate(run.created_at)}</td>
+                <td className="font-data py-3 text-text-secondary">{formatDate(run.created_at)}</td>
               </tr>
             ))}
             {runs.length === 0 && (
               <tr>
-                <td colSpan={5} className="py-4 text-center text-text-secondary">
+                <td colSpan={5} className="py-6 text-center text-text-secondary">
                   No runs yet.
                 </td>
               </tr>
