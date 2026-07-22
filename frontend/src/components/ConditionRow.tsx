@@ -1,4 +1,5 @@
 import { Condition } from "@/lib/api";
+import NumberField from "./NumberField";
 import OperandEditor from "./OperandEditor";
 
 const OPERATORS = [
@@ -51,11 +52,10 @@ export default function ConditionRow({
 
       {isUnary ? (
         <div className="flex items-center gap-1 text-xs text-text-secondary">
-          <input
-            type="number"
+          <NumberField
             className="w-14 rounded border border-border bg-page px-2 py-1 text-xs text-text"
             value={value.bars ?? 3}
-            onChange={(e) => onChange({ ...value, bars: Number(e.target.value) })}
+            onChange={(bars) => onChange({ ...value, bars })}
           />
           bars
         </div>

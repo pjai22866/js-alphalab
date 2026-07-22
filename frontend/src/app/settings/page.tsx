@@ -2,7 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Card from "@/components/Card";
+import NumberField from "@/components/NumberField";
 import { api, SettingsOut } from "@/lib/api";
+
+const numberInputClass =
+  "font-data w-40 rounded-md border border-border bg-page px-2 py-1 transition-colors duration-150 focus:border-border-strong focus:outline-none";
 
 export default function SettingsPage() {
   const [settings, setSettings] = useState<SettingsOut | null>(null);
@@ -53,41 +57,37 @@ export default function SettingsPage() {
         <div className="flex flex-col gap-3 text-sm">
           <label className="flex items-center gap-3">
             <span className="w-40 text-text-secondary">Default capital</span>
-            <input
-              type="number"
-              className="font-data w-40 rounded-md border border-border bg-page px-2 py-1 transition-colors duration-150 focus:border-border-strong focus:outline-none"
+            <NumberField
+              className={numberInputClass}
               value={settings.default_capital}
-              onChange={(e) => setSettings({ ...settings, default_capital: Number(e.target.value) })}
+              onChange={(v) => setSettings({ ...settings, default_capital: v })}
             />
           </label>
           <label className="flex items-center gap-3">
             <span className="w-40 text-text-secondary">Commission %</span>
-            <input
-              type="number"
+            <NumberField
               step="0.01"
-              className="font-data w-40 rounded-md border border-border bg-page px-2 py-1 transition-colors duration-150 focus:border-border-strong focus:outline-none"
+              className={numberInputClass}
               value={settings.default_commission_pct}
-              onChange={(e) => setSettings({ ...settings, default_commission_pct: Number(e.target.value) })}
+              onChange={(v) => setSettings({ ...settings, default_commission_pct: v })}
             />
           </label>
           <label className="flex items-center gap-3">
             <span className="w-40 text-text-secondary">Slippage %</span>
-            <input
-              type="number"
+            <NumberField
               step="0.01"
-              className="font-data w-40 rounded-md border border-border bg-page px-2 py-1 transition-colors duration-150 focus:border-border-strong focus:outline-none"
+              className={numberInputClass}
               value={settings.default_slippage_pct}
-              onChange={(e) => setSettings({ ...settings, default_slippage_pct: Number(e.target.value) })}
+              onChange={(v) => setSettings({ ...settings, default_slippage_pct: v })}
             />
           </label>
           <label className="flex items-center gap-3">
             <span className="w-40 text-text-secondary">Risk-free rate (annual %)</span>
-            <input
-              type="number"
+            <NumberField
               step="0.1"
-              className="font-data w-40 rounded-md border border-border bg-page px-2 py-1 transition-colors duration-150 focus:border-border-strong focus:outline-none"
+              className={numberInputClass}
               value={settings.rf_annual}
-              onChange={(e) => setSettings({ ...settings, rf_annual: Number(e.target.value) })}
+              onChange={(v) => setSettings({ ...settings, rf_annual: v })}
             />
           </label>
           <div>

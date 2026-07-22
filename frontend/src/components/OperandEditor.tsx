@@ -1,4 +1,5 @@
 import { Operand } from "@/lib/api";
+import NumberField from "./NumberField";
 
 const INDICATORS = [
   { value: "ema", label: "EMA", hasPeriod: true, fields: [] },
@@ -65,11 +66,10 @@ export default function OperandEditor({
             ))}
           </select>
           {indicatorDef?.hasPeriod && (
-            <input
-              type="number"
+            <NumberField
               className="w-16 rounded border border-border bg-page px-2 py-1 text-xs"
               value={value.period ?? 20}
-              onChange={(e) => onChange({ ...value, period: Number(e.target.value) })}
+              onChange={(period) => onChange({ ...value, period })}
             />
           )}
           {indicatorDef && indicatorDef.fields.length > 0 && (
@@ -104,12 +104,11 @@ export default function OperandEditor({
       )}
 
       {kind === "const" && (
-        <input
-          type="number"
+        <NumberField
           step="any"
           className="w-20 rounded border border-border bg-page px-2 py-1 text-xs"
           value={value.const ?? 0}
-          onChange={(e) => onChange({ const: Number(e.target.value) })}
+          onChange={(constVal) => onChange({ const: constVal })}
         />
       )}
     </div>
