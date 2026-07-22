@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Card from "@/components/Card";
 import RuleGroupEditor from "@/components/RuleGroupEditor";
-import { api, RuleGroup, StrategyConfig } from "@/lib/api";
+import { api, CoverageOut, RuleGroup, StrategyConfig } from "@/lib/api";
 
 const TIMEFRAMES = ["15m", "30m", "1h", "day"];
 const DIRECTIONS: StrategyConfig["direction"][] = ["long", "short", "both"];
@@ -39,6 +39,11 @@ export default function BuilderPage() {
   const [dateFrom, setDateFrom] = useState("2024-01-01");
   const [dateTo, setDateTo] = useState("2026-07-01");
   const [direction, setDirection] = useState<StrategyConfig["direction"]>("long");
+  const [coverage, setCoverage] = useState<CoverageOut[]>([]);
+
+  useEffect(() => {
+    api.getDataCoverage().then(setCoverage);
+  }, []);
 
   const [entryLong, setEntryLong] = useState<RuleGroup>({
     all: [
@@ -172,7 +177,23 @@ export default function BuilderPage() {
     };
   }
 
+  function validationError(): string | null {
+    if ((direction === "long" || direction === "both") && entryLong.all.length === 0) {
+      return "Entry rules (long) needs at least one condition before you can run this.";
+    }
+    if ((direction === "short" || direction === "both") && entryShort.all.length === 0) {
+      return "Entry rules (short) needs at least one condition before you can run this.";
+    }
+    return null;
+  }
+
   async function handleRun() {
+    const validationMessage = validationError();
+    if (validationMessage) {
+      setError(validationMessage);
+      return;
+    }
+
     setRunning(true);
     setError(null);
     try {
@@ -233,6 +254,17 @@ export default function BuilderPage() {
               </Pill>
             ))}
           </div>
+          {(() => {
+            const selected = coverage.find((c) => c.timeframe === timeframe);
+            if (!selected || selected.status === "ok") return null;
+            return (
+              <p className="text-xs text-warning">
+                {selected.status === "none"
+                  ? `${timeframe}: no data backfilled yet -- a run here will produce no trades.`
+                  : `${timeframe}: only ${selected.symbols}/500 symbols backfilled so far -- results will be based on a partial universe.`}
+              </p>
+            );
+          })()}
 
           <div className="flex items-center gap-3 text-sm">
             Date range
@@ -264,15 +296,21 @@ export default function BuilderPage() {
 
       {direction !== "short" && (
         <Card>
-          <div className="mb-3 text-sm font-medium text-text-secondary">Entry rules (long)</div>
-          <RuleGroupEditor value={entryLong} onChange={setEntryLong} />
+          <div className="mb-1 text-sm font-medium text-text-secondary">Entry rules (long)</div>
+          <p className="mb-3 text-xs text-text-secondary">
+            Combine conditions with AND; add an OR group for alternatives.
+          </p>
+          <RuleGroupEditor value={entryLong} onChange={setEntryLong} minConditions={1} />
         </Card>
       )}
 
       {direction !== "long" && (
         <Card>
-          <div className="mb-3 text-sm font-medium text-text-secondary">Entry rules (short)</div>
-          <RuleGroupEditor value={entryShort} onChange={setEntryShort} />
+          <div className="mb-1 text-sm font-medium text-text-secondary">Entry rules (short)</div>
+          <p className="mb-3 text-xs text-text-secondary">
+            Combine conditions with AND; add an OR group for alternatives.
+          </p>
+          <RuleGroupEditor value={entryShort} onChange={setEntryShort} minConditions={1} />
         </Card>
       )}
 
@@ -353,7 +391,10 @@ export default function BuilderPage() {
       </Card>
 
       <Card>
-        <div className="mb-3 text-sm font-medium text-text-secondary">Risk</div>
+        <div className="mb-1 text-sm font-medium text-text-secondary">Risk</div>
+        <p className="mb-3 text-xs text-text-secondary">
+          Stop-loss, target, sizing, and costs applied to every trade this strategy takes.
+        </p>
         <div className="grid grid-cols-2 gap-4 text-sm">
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2">

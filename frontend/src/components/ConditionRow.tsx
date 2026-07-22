@@ -22,7 +22,7 @@ export default function ConditionRow({
 }: {
   value: Condition;
   onChange: (next: Condition) => void;
-  onRemove: () => void;
+  onRemove?: () => void;
 }) {
   const isUnary = NEEDS_BARS.has(value.op);
 
@@ -66,13 +66,15 @@ export default function ConditionRow({
         />
       )}
 
-      <button
-        type="button"
-        onClick={onRemove}
-        className="ml-auto text-xs text-text-secondary hover:text-loss"
-      >
-        remove
-      </button>
+      {onRemove && (
+        <button
+          type="button"
+          onClick={onRemove}
+          className="ml-auto text-xs text-text-secondary hover:text-loss"
+        >
+          remove
+        </button>
+      )}
     </div>
   );
 }

@@ -123,6 +123,30 @@ export interface SettingsOut {
   db_name: string;
 }
 
+interface PydanticValidationError {
+  loc?: (string | number)[];
+  msg?: string;
+}
+
+function formatApiError(status: number, body: string): string {
+  try {
+    const parsed = JSON.parse(body);
+    if (Array.isArray(parsed.detail)) {
+      const messages = (parsed.detail as PydanticValidationError[]).map((d) => {
+        const field = Array.isArray(d.loc) ? d.loc.filter((p) => p !== "body").join(".") : null;
+        return field && d.msg ? `${field}: ${d.msg}` : d.msg ?? "Invalid request";
+      });
+      return messages.join("; ");
+    }
+    if (typeof parsed.detail === "string") {
+      return parsed.detail;
+    }
+  } catch {
+    // response body wasn't JSON -- fall through to the raw text below
+  }
+  return `Request failed (${status}): ${body}`;
+}
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
     headers: { "Content-Type": "application/json" },
@@ -130,7 +154,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   });
   if (!response.ok) {
     const body = await response.text();
-    throw new Error(`API ${response.status} ${path}: ${body}`);
+    throw new Error(formatApiError(response.status, body));
   }
   return response.json();
 }
