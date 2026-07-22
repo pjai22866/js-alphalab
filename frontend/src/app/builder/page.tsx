@@ -78,6 +78,9 @@ export default function BuilderPage() {
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // One-time hydration from localStorage on mount ("Clone and edit" hand-off) --
+  // there's no cleaner alternative since localStorage isn't available during render.
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     const raw = localStorage.getItem("alphalab_clone_config");
     if (!raw) return;
@@ -129,8 +132,8 @@ export default function BuilderPage() {
     } catch {
       // malformed clone payload -- ignore, keep defaults
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   function buildConfig(): StrategyConfig {
     const stop =

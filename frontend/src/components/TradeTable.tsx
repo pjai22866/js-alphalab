@@ -28,7 +28,6 @@ export default function TradeTable({
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
     api
       .listTrades({ run_id: runId, symbol: symbolFilter, win: winFilter, exit_reason: exitReasonFilter })
       .then((data) => {

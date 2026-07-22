@@ -15,6 +15,7 @@ export default function DashboardPage() {
   const [bestRun, setBestRun] = useState<RunOut | null>(null);
   const [strategies, setStrategies] = useState<Record<number, StrategyOut>>({});
   const [dataJobs, setDataJobs] = useState<DataJobOut[]>([]);
+  const [runsThisWeek, setRunsThisWeek] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -32,6 +33,9 @@ export default function DashboardPage() {
       setBestRun(best[0] ?? null);
       setDataJobs(jobs);
 
+      const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+      setRunsThisWeek(recent.filter((r) => new Date(r.created_at).getTime() >= weekAgo).length);
+
       const strategyIds = Array.from(
         new Set([...recent.map((r) => r.strategy_id), ...best.map((r) => r.strategy_id)])
       );
@@ -47,8 +51,6 @@ export default function DashboardPage() {
     };
   }, []);
 
-  const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
-  const runsThisWeek = runs.filter((r) => new Date(r.created_at).getTime() >= weekAgo).length;
   const dataHealthy = !dataJobs.some((j) => j.status === "failed");
 
   if (loading) {
