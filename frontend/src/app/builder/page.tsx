@@ -54,6 +54,7 @@ export default function BuilderPage() {
   const [exitShort, setExitShort] = useState<RuleGroup>(EMPTY_RULE_GROUP);
   const [showExit, setShowExit] = useState(false);
 
+  const [htfExpanded, setHtfExpanded] = useState(false);
   const [htfEnabled, setHtfEnabled] = useState(false);
   const [htfTimeframe, setHtfTimeframe] = useState("day");
   const [htfRules, setHtfRules] = useState<RuleGroup>(EMPTY_RULE_GROUP);
@@ -302,26 +303,51 @@ export default function BuilderPage() {
       </Card>
 
       <Card>
-        <div className="flex items-center justify-between">
-          <button
-            type="button"
-            onClick={() => setHtfEnabled((v) => !v)}
-            className="text-sm font-medium text-text-secondary"
-          >
-            {htfEnabled ? "▾" : "▸"} HTF filter (optional, off by default)
-          </button>
-        </div>
-        {htfEnabled && (
+        <button
+          type="button"
+          onClick={() => setHtfExpanded((v) => !v)}
+          className="text-sm font-medium text-text-secondary"
+        >
+          {htfExpanded ? "▾" : "▸"} HTF filter (optional, off by default)
+        </button>
+        {htfExpanded && (
           <div className="mt-3 flex flex-col gap-3">
+            <p className="text-xs text-text-secondary">
+              Only take trades when a higher timeframe is also trending your way. Uses the last
+              fully closed higher-timeframe bar, so it never looks ahead.
+            </p>
             <div className="flex items-center gap-2 text-sm">
-              HTF timeframe
-              {TIMEFRAMES.filter((tf) => tf !== timeframe).map((tf) => (
-                <Pill key={tf} active={htfTimeframe === tf} onClick={() => setHtfTimeframe(tf)}>
-                  {tf}
-                </Pill>
-              ))}
+              Enabled
+              <Pill active={!htfEnabled} onClick={() => setHtfEnabled(false)}>
+                off
+              </Pill>
+              <Pill
+                active={htfEnabled}
+                onClick={() => {
+                  setHtfEnabled(true);
+                  if (htfRules.all.length === 0) {
+                    setHtfRules({
+                      all: [{ left: { ind: "ema", period: 50 }, op: "rising", bars: 3 }],
+                    });
+                  }
+                }}
+              >
+                on
+              </Pill>
             </div>
-            <RuleGroupEditor value={htfRules} onChange={setHtfRules} />
+            {htfEnabled && (
+              <>
+                <div className="flex items-center gap-2 text-sm">
+                  HTF timeframe
+                  {TIMEFRAMES.filter((tf) => tf !== timeframe).map((tf) => (
+                    <Pill key={tf} active={htfTimeframe === tf} onClick={() => setHtfTimeframe(tf)}>
+                      {tf}
+                    </Pill>
+                  ))}
+                </div>
+                <RuleGroupEditor value={htfRules} onChange={setHtfRules} />
+              </>
+            )}
           </div>
         )}
       </Card>
