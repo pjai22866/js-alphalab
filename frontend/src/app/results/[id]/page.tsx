@@ -95,8 +95,9 @@ export default function ResultsPage() {
 
   function handleCloneAndEdit() {
     if (!run) return;
-    localStorage.setItem("alphalab_clone_config", JSON.stringify(run.config_snapshot));
-    router.push("/builder?clone=1");
+    const cloned = { ...run.config_snapshot, name: `${run.config_snapshot.name} (clone)` };
+    localStorage.setItem("alphalab_clone_config", JSON.stringify(cloned));
+    router.push("/builder/classic?clone=1");
   }
 
   function handleExport() {

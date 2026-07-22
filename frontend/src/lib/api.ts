@@ -214,6 +214,7 @@ export const api = {
   listDataJobs: () => request<DataJobOut[]>("/data-jobs"),
   getDataJob: (id: number) => request<DataJobOut>(`/data-jobs/${id}`),
   getDataCoverage: () => request<CoverageOut[]>("/data-coverage"),
+  getUniverses: () => request<UniverseOut[]>("/universes"),
 
   getSettings: () => request<SettingsOut>("/settings"),
   updateSettings: (update: Partial<Pick<SettingsOut, "default_capital" | "default_commission_pct" | "default_slippage_pct" | "rf_annual">>) =>
@@ -232,6 +233,13 @@ export interface CoverageOut {
   earliest: string | null;
   latest: string | null;
   status: string;
+}
+
+export interface UniverseOut {
+  key: string;
+  label: string;
+  asset_class: string;
+  symbol_count: number;
 }
 
 export interface EquityPointOut {

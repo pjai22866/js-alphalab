@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import create_engine, text
 
-from app.api import candles, data_jobs, runs, settings as settings_router, strategies, trades
+from app.api import candles, data_jobs, runs, settings as settings_router, strategies, trades, universes
 from app.core.config import settings
 
 app = FastAPI(title="J's AlphaLab API")
@@ -20,6 +20,7 @@ app.include_router(trades.router)
 app.include_router(data_jobs.router)
 app.include_router(settings_router.router)
 app.include_router(candles.router)
+app.include_router(universes.router)
 
 engine = create_engine(settings.database_url)
 
