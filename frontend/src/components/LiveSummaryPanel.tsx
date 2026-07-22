@@ -22,6 +22,7 @@ export interface LiveSummaryProps {
   trailingEnabled: boolean;
   riskPct: number;
   capital: number;
+  sticky?: boolean;
 }
 
 function stopSummary(props: LiveSummaryProps): string {
@@ -54,6 +55,7 @@ export default function LiveSummaryPanel(props: LiveSummaryProps) {
     trailingEnabled,
     riskPct,
     capital,
+    sticky = true,
   } = props;
 
   const entryLongText = stringifyRuleGroup(entryLong);
@@ -61,7 +63,7 @@ export default function LiveSummaryPanel(props: LiveSummaryProps) {
   const htfText = htfEnabled ? stringifyRuleGroup(htfRules) : null;
 
   return (
-    <Card className="sticky top-8 flex flex-col gap-4">
+    <Card className={`flex flex-col gap-4 ${sticky ? "sticky top-8" : ""}`}>
       <div className="text-sm font-semibold text-text">Live summary</div>
 
       <Row label="Direction">

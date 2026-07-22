@@ -1,0 +1,561 @@
+"use client";
+
+import { useState } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import Card from "@/components/Card";
+import LiveSummaryPanel from "@/components/LiveSummaryPanel";
+import NumberField from "@/components/NumberField";
+import Pill from "@/components/Pill";
+import RuleFormulaBar from "@/components/RuleFormulaBar";
+import RuleGroupEditor from "@/components/RuleGroupEditor";
+import { useBuilderDraft } from "@/lib/builderDraft";
+import { StrategyConfig } from "@/lib/api";
+import WizardStepper from "./WizardStepper";
+
+const TIMEFRAMES = ["15m", "30m", "1h", "day"];
+const DIRECTIONS: StrategyConfig["direction"][] = ["long", "short", "both"];
+
+const WIZARD_STEPS = ["setup", "entry", "exit", "review"] as const;
+type WizardStep = (typeof WIZARD_STEPS)[number];
+const STEP_LABELS: Record<WizardStep, string> = {
+  setup: "Setup",
+  entry: "Entry",
+  exit: "Exit",
+  review: "Review",
+};
+
+function FieldError({ message }: { message?: string }) {
+  if (!message) return null;
+  return <p className="text-xs text-loss">{message}</p>;
+}
+
+const inputClass =
+  "font-data rounded-md border border-border bg-page px-2 py-1 transition-colors duration-150 focus:border-border-strong focus:outline-none";
+
+export default function WizardTab() {
+  const draft = useBuilderDraft();
+  const [stepIndex, setStepIndex] = useState(0);
+  const [maxReachedIndex, setMaxReachedIndex] = useState(0);
+  const [showExit, setShowExit] = useState(false);
+  const [htfExpanded, setHtfExpanded] = useState(false);
+
+  const step = WIZARD_STEPS[stepIndex];
+  const entryValid = !draft.fieldErrors.entry_long && !draft.fieldErrors.entry_short;
+  const stepValid: Record<WizardStep, boolean> = {
+    setup: true,
+    entry: entryValid,
+    exit: true,
+    review: true,
+  };
+  const nextBlockedReason = !stepValid[step]
+    ? `Fix before continuing: ${
+        draft.fieldErrors.entry_long ?? draft.fieldErrors.entry_short ?? "check this step"
+      }`
+    : undefined;
+
+  function goToStep(index: number) {
+    if (index > maxReachedIndex) return;
+    setStepIndex(index);
+  }
+
+  function handleNext() {
+    if (!stepValid[step]) return;
+    const next = Math.min(stepIndex + 1, WIZARD_STEPS.length - 1);
+    setStepIndex(next);
+    setMaxReachedIndex((m) => Math.max(m, next));
+  }
+
+  function handleBack() {
+    setStepIndex((i) => Math.max(0, i - 1));
+  }
+
+  const htfAwareSide: "long" | "short" = draft.direction === "short" ? "short" : "long";
+
+  return (
+    <div className="flex flex-col gap-6">
+      <WizardStepper
+        labels={WIZARD_STEPS.map((s) => STEP_LABELS[s])}
+        currentIndex={stepIndex}
+        maxReachedIndex={maxReachedIndex}
+        onStepClick={goToStep}
+      />
+
+      {step === "setup" && (
+        <div className="flex flex-col gap-4">
+          <Card>
+            <div className="flex flex-col gap-3">
+              <label className="flex items-center gap-3 text-sm">
+                Name
+                <input
+                  className={`flex-1 ${inputClass}`}
+                  value={draft.name}
+                  onChange={(e) => draft.setName(e.target.value)}
+                />
+              </label>
+
+              <div className="flex items-center gap-3 text-sm">
+                Universe{" "}
+                <span className="text-text-secondary">{draft.universes[0]?.label ?? "Nifty 500"}</span>
+              </div>
+
+              <div className="flex items-center gap-2 text-sm">
+                Timeframe
+                {TIMEFRAMES.map((tf) => (
+                  <Pill key={tf} active={draft.timeframe === tf} onClick={() => draft.setTimeframe(tf)}>
+                    {tf}
+                  </Pill>
+                ))}
+              </div>
+              {(() => {
+                const selected = draft.coverage.find((c) => c.timeframe === draft.timeframe);
+                if (!selected || selected.status === "ok") return null;
+                return (
+                  <p className="text-xs text-warning">
+                    {selected.status === "none"
+                      ? `${draft.timeframe}: no data backfilled yet -- a run here will produce no trades.`
+                      : `${draft.timeframe}: only ${selected.symbols}/500 symbols backfilled so far -- results will be based on a partial universe.`}
+                  </p>
+                );
+              })()}
+
+              <div className="flex items-center gap-3 text-sm">
+                Date range
+                <input
+                  type="date"
+                  className={inputClass}
+                  value={draft.dateFrom}
+                  onChange={(e) => draft.setDateFrom(e.target.value)}
+                />
+                to
+                <input
+                  type="date"
+                  className={inputClass}
+                  value={draft.dateTo}
+                  onChange={(e) => draft.setDateTo(e.target.value)}
+                />
+              </div>
+
+              <div className="flex items-center gap-2 text-sm">
+                Direction
+                {DIRECTIONS.map((d) => (
+                  <Pill key={d} active={draft.direction === d} onClick={() => draft.setDirection(d)}>
+                    {d}
+                  </Pill>
+                ))}
+              </div>
+            </div>
+          </Card>
+
+          <Card>
+            <p className="mb-3 text-xs text-text-secondary">
+              Stop-loss, target, sizing, and costs applied to every trade this strategy takes.
+            </p>
+            <div className="grid grid-cols-2 gap-4 text-sm">
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center gap-2">
+                  SL type
+                  {(["fixed", "atr", "swing"] as const).map((t) => (
+                    <Pill key={t} active={draft.stopType === t} onClick={() => draft.setStopType(t)}>
+                      {t}
+                    </Pill>
+                  ))}
+                </div>
+                {draft.stopType === "fixed" && (
+                  <label className="flex items-center gap-2">
+                    Stop %
+                    <NumberField className={`w-20 ${inputClass}`} value={draft.stopPct} onChange={draft.setStopPct} />
+                  </label>
+                )}
+                {draft.stopType === "atr" && (
+                  <div className="flex items-center gap-3">
+                    <label className="flex items-center gap-2">
+                      Period
+                      <NumberField
+                        className={`w-16 ${inputClass}`}
+                        value={draft.atrPeriod}
+                        onChange={draft.setAtrPeriod}
+                      />
+                    </label>
+                    <label className="flex items-center gap-2">
+                      Mult
+                      <NumberField
+                        step="0.1"
+                        className={`w-16 ${inputClass}`}
+                        value={draft.atrMult}
+                        onChange={draft.setAtrMult}
+                      />
+                    </label>
+                  </div>
+                )}
+                {draft.stopType === "swing" && (
+                  <div className="flex items-center gap-3">
+                    <label className="flex items-center gap-2">
+                      N bars
+                      <NumberField
+                        className={`w-16 ${inputClass}`}
+                        value={draft.swingPeriod}
+                        onChange={draft.setSwingPeriod}
+                      />
+                    </label>
+                    <label className="flex items-center gap-2">
+                      Buffer %
+                      <NumberField
+                        step="0.1"
+                        className={`w-16 ${inputClass}`}
+                        value={draft.swingBuffer}
+                        onChange={draft.setSwingBuffer}
+                      />
+                    </label>
+                  </div>
+                )}
+              </div>
+
+              <label className="flex items-center gap-2">
+                Target RR
+                <NumberField
+                  step="0.1"
+                  className={`w-20 ${inputClass}`}
+                  value={draft.targetRR}
+                  onChange={draft.setTargetRR}
+                />
+              </label>
+
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center gap-2">
+                  Trailing
+                  <Pill active={!draft.trailingEnabled} onClick={() => draft.setTrailingEnabled(false)}>
+                    off
+                  </Pill>
+                  <Pill active={draft.trailingEnabled} onClick={() => draft.setTrailingEnabled(true)}>
+                    on
+                  </Pill>
+                </div>
+                {draft.trailingEnabled && (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label className="flex items-center gap-2">
+                      Period
+                      <NumberField
+                        className={`w-16 ${inputClass}`}
+                        value={draft.trailingPeriod}
+                        onChange={draft.setTrailingPeriod}
+                      />
+                    </label>
+                    <label className="flex items-center gap-2">
+                      Mult
+                      <NumberField
+                        step="0.1"
+                        className={`w-16 ${inputClass}`}
+                        value={draft.trailingMult}
+                        onChange={draft.setTrailingMult}
+                      />
+                    </label>
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={draft.trailingAfter1R}
+                        onChange={(e) => draft.setTrailingAfter1R(e.target.checked)}
+                      />
+                      activate after +1R
+                    </label>
+                  </div>
+                )}
+              </div>
+
+              <label className="flex items-center gap-2">
+                Risk %
+                <NumberField
+                  step="0.1"
+                  className={`w-20 ${inputClass}`}
+                  value={draft.riskPct}
+                  onChange={draft.setRiskPct}
+                />
+              </label>
+              <label className="flex items-center gap-2">
+                Capital
+                <NumberField className={`w-32 ${inputClass}`} value={draft.capital} onChange={draft.setCapital} />
+              </label>
+              <label className="flex items-center gap-2">
+                Commission %
+                <NumberField
+                  step="0.01"
+                  className={`w-20 ${inputClass}`}
+                  value={draft.commissionPct}
+                  onChange={draft.setCommissionPct}
+                />
+              </label>
+              <label className="flex items-center gap-2">
+                Slippage %
+                <NumberField
+                  step="0.01"
+                  className={`w-20 ${inputClass}`}
+                  value={draft.slippagePct}
+                  onChange={draft.setSlippagePct}
+                />
+              </label>
+              <label className="flex items-center gap-2">
+                Max open positions
+                <NumberField
+                  className={`w-20 ${inputClass}`}
+                  value={draft.maxOpenPositions}
+                  onChange={draft.setMaxOpenPositions}
+                />
+              </label>
+            </div>
+          </Card>
+
+          <Card>
+            <button
+              type="button"
+              onClick={() => setHtfExpanded((v) => !v)}
+              className="flex items-center gap-1.5 text-sm text-text-secondary transition-colors duration-150 hover:text-text"
+            >
+              {htfExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              HTF filter (optional, off by default)
+            </button>
+            {htfExpanded && (
+              <div className="mt-3 flex flex-col gap-3">
+                <p className="text-xs text-text-secondary">
+                  Only take trades when a higher timeframe is also trending your way. Uses the last
+                  fully closed higher-timeframe bar, so it never looks ahead.
+                </p>
+                <div className="flex items-center gap-2 text-sm">
+                  Enabled
+                  <Pill active={!draft.htfEnabled} onClick={() => draft.setHtfEnabled(false)}>
+                    off
+                  </Pill>
+                  <Pill
+                    active={draft.htfEnabled}
+                    onClick={() => {
+                      draft.setHtfEnabled(true);
+                      if (draft.htfRules.all.length === 0) {
+                        draft.setHtfRules({
+                          all: [{ left: { ind: "ema", period: 50 }, op: "rising", bars: 3 }],
+                        });
+                      }
+                    }}
+                  >
+                    on
+                  </Pill>
+                </div>
+                {draft.htfEnabled && (
+                  <>
+                    <div className="flex flex-col gap-1">
+                      <div className="flex items-center gap-2 text-sm">
+                        HTF timeframe
+                        {TIMEFRAMES.filter((tf) => tf !== draft.timeframe).map((tf) => (
+                          <Pill
+                            key={tf}
+                            active={draft.htfTimeframe === tf}
+                            onClick={() => draft.setHtfTimeframe(tf)}
+                          >
+                            {tf}
+                          </Pill>
+                        ))}
+                      </div>
+                      <FieldError message={draft.fieldErrors["htf_filter.timeframe"]} />
+                    </div>
+                    <RuleGroupEditor value={draft.htfRules} onChange={draft.setHtfRules} />
+                  </>
+                )}
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
+
+      {step === "entry" && (
+        <div className="flex flex-col gap-4">
+          {draft.direction !== "short" && (
+            <Card>
+              <div className="mb-1 text-sm font-medium text-text-secondary">Long</div>
+              <p className="mb-3 text-xs text-text-secondary">
+                Combine conditions with AND; add an OR group for alternatives. Or type a formula below --
+                a timeframe qualifier like &quot;, daily&quot; is auto-detected as an HTF filter condition.
+              </p>
+              <div className="mb-3">
+                <RuleFormulaBar
+                  group={draft.entryLong}
+                  htf={
+                    htfAwareSide === "long" && draft.htfEnabled
+                      ? { timeframe: draft.htfTimeframe, rules: draft.htfRules }
+                      : null
+                  }
+                  allowHtf={htfAwareSide === "long"}
+                  baseTimeframe={draft.timeframe}
+                  onParsed={(result) => {
+                    draft.setEntryLong(result.group);
+                    if (htfAwareSide === "long") {
+                      if (result.htf) {
+                        draft.setHtfEnabled(true);
+                        draft.setHtfTimeframe(result.htf.timeframe);
+                        draft.setHtfRules(result.htf.rules);
+                      } else {
+                        draft.setHtfEnabled(false);
+                      }
+                    }
+                  }}
+                />
+              </div>
+              <RuleGroupEditor value={draft.entryLong} onChange={draft.setEntryLong} minConditions={1} />
+              <FieldError message={draft.fieldErrors.entry_long} />
+            </Card>
+          )}
+
+          {draft.direction !== "long" && (
+            <Card>
+              <div className="mb-1 text-sm font-medium text-text-secondary">Short</div>
+              <p className="mb-3 text-xs text-text-secondary">
+                Combine conditions with AND; add an OR group for alternatives.
+              </p>
+              <div className="mb-3">
+                <RuleFormulaBar
+                  group={draft.entryShort}
+                  htf={
+                    htfAwareSide === "short" && draft.htfEnabled
+                      ? { timeframe: draft.htfTimeframe, rules: draft.htfRules }
+                      : null
+                  }
+                  allowHtf={htfAwareSide === "short"}
+                  baseTimeframe={draft.timeframe}
+                  onParsed={(result) => {
+                    draft.setEntryShort(result.group);
+                    if (htfAwareSide === "short") {
+                      if (result.htf) {
+                        draft.setHtfEnabled(true);
+                        draft.setHtfTimeframe(result.htf.timeframe);
+                        draft.setHtfRules(result.htf.rules);
+                      } else {
+                        draft.setHtfEnabled(false);
+                      }
+                    }
+                  }}
+                />
+              </div>
+              <RuleGroupEditor value={draft.entryShort} onChange={draft.setEntryShort} minConditions={1} />
+              <FieldError message={draft.fieldErrors.entry_short} />
+            </Card>
+          )}
+        </div>
+      )}
+
+      {step === "exit" && (
+        <Card>
+          <button
+            type="button"
+            onClick={() => setShowExit((v) => !v)}
+            className="flex items-center gap-1.5 text-sm text-text-secondary transition-colors duration-150 hover:text-text"
+          >
+            {showExit ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            Configure exit rules
+          </button>
+          {showExit && (
+            <div className="mt-3 flex flex-col gap-4">
+              {draft.direction !== "short" && (
+                <div>
+                  <div className="mb-2 text-xs text-text-secondary">Exit long</div>
+                  <div className="mb-2">
+                    <RuleFormulaBar
+                      group={draft.exitLong}
+                      allowHtf={false}
+                      baseTimeframe={draft.timeframe}
+                      onParsed={(result) => draft.setExitLong(result.group)}
+                    />
+                  </div>
+                  <RuleGroupEditor value={draft.exitLong} onChange={draft.setExitLong} />
+                </div>
+              )}
+              {draft.direction !== "long" && (
+                <div>
+                  <div className="mb-2 text-xs text-text-secondary">Exit short</div>
+                  <div className="mb-2">
+                    <RuleFormulaBar
+                      group={draft.exitShort}
+                      allowHtf={false}
+                      baseTimeframe={draft.timeframe}
+                      onParsed={(result) => draft.setExitShort(result.group)}
+                    />
+                  </div>
+                  <RuleGroupEditor value={draft.exitShort} onChange={draft.setExitShort} />
+                </div>
+              )}
+            </div>
+          )}
+        </Card>
+      )}
+
+      {step === "review" && (
+        <div className="flex flex-col gap-4">
+          <LiveSummaryPanel
+            sticky={false}
+            timeframe={draft.timeframe}
+            dateFrom={draft.dateFrom}
+            dateTo={draft.dateTo}
+            direction={draft.direction}
+            entryLong={draft.entryLong}
+            entryShort={draft.entryShort}
+            htfEnabled={draft.htfEnabled}
+            htfTimeframe={draft.htfTimeframe}
+            htfRules={draft.htfRules}
+            stopType={draft.stopType}
+            stopPct={draft.stopPct}
+            atrPeriod={draft.atrPeriod}
+            atrMult={draft.atrMult}
+            swingPeriod={draft.swingPeriod}
+            swingBuffer={draft.swingBuffer}
+            targetRR={draft.targetRR}
+            trailingEnabled={draft.trailingEnabled}
+            riskPct={draft.riskPct}
+            capital={draft.capital}
+          />
+
+          {draft.globalError && (
+            <div className="rounded-lg border border-loss/30 bg-loss/10 p-3 text-sm text-loss">
+              {draft.globalError}
+            </div>
+          )}
+
+          <div className="flex justify-end">
+            <button
+              onClick={draft.handleRun}
+              disabled={draft.running || draft.hasBlockingErrors}
+              title={draft.runBlockedReason}
+              className="rounded-lg bg-accent px-5 py-2 text-sm font-medium text-page transition-opacity duration-150 hover:opacity-90 disabled:opacity-50"
+            >
+              {draft.running ? "Starting..." : "Run backtest"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {step !== "review" && (
+        <div className="flex justify-between">
+          <button
+            onClick={handleBack}
+            disabled={stepIndex === 0}
+            className="rounded-md border border-border px-4 py-1.5 text-sm text-text-secondary transition-colors duration-150 hover:bg-hover hover:text-text disabled:opacity-40"
+          >
+            Back
+          </button>
+          <button
+            onClick={handleNext}
+            disabled={!stepValid[step]}
+            title={nextBlockedReason}
+            className="rounded-md bg-accent px-4 py-1.5 text-sm font-medium text-page transition-opacity duration-150 hover:opacity-90 disabled:opacity-50"
+          >
+            Next
+          </button>
+        </div>
+      )}
+      {step === "review" && stepIndex > 0 && (
+        <div className="flex justify-start">
+          <button
+            onClick={handleBack}
+            className="rounded-md border border-border px-4 py-1.5 text-sm text-text-secondary transition-colors duration-150 hover:bg-hover hover:text-text"
+          >
+            Back
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

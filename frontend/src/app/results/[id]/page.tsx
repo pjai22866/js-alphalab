@@ -97,7 +97,7 @@ export default function ResultsPage() {
     if (!run) return;
     const cloned = { ...run.config_snapshot, name: `${run.config_snapshot.name} (clone)` };
     localStorage.setItem("alphalab_clone_config", JSON.stringify(cloned));
-    router.push("/builder/classic?clone=1");
+    router.push("/builder?clone=1");
   }
 
   function handleExport() {

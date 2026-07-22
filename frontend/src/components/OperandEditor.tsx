@@ -1,20 +1,35 @@
 import { Operand } from "@/lib/api";
+import Combobox from "./Combobox";
 import NumberField from "./NumberField";
 
-const INDICATORS = [
-  { value: "ema", label: "EMA", hasPeriod: true, fields: [] },
-  { value: "sma", label: "SMA", hasPeriod: true, fields: [] },
-  { value: "vwma", label: "VWMA", hasPeriod: true, fields: [] },
-  { value: "rsi", label: "RSI", hasPeriod: true, fields: [] },
-  { value: "atr", label: "ATR", hasPeriod: true, fields: [] },
-  { value: "adx", label: "ADX", hasPeriod: true, fields: ["di_plus", "di_minus"] },
-  { value: "macd", label: "MACD", hasPeriod: false, fields: ["macd_signal", "macd_hist"] },
-  { value: "bollinger", label: "Bollinger", hasPeriod: true, fields: ["bb_upper", "bb_lower"] },
-  { value: "obv", label: "OBV", hasPeriod: false, fields: [] },
-  { value: "supertrend", label: "Supertrend", hasPeriod: true, fields: ["st_dir"] },
+interface IndicatorDef {
+  value: string;
+  label: string;
+  group: string;
+  hasPeriod: boolean;
+  fields: string[];
+}
+
+const INDICATORS: IndicatorDef[] = [
+  { value: "ema", label: "EMA", group: "Moving averages", hasPeriod: true, fields: [] },
+  { value: "sma", label: "SMA", group: "Moving averages", hasPeriod: true, fields: [] },
+  { value: "vwma", label: "VWMA", group: "Moving averages", hasPeriod: true, fields: [] },
+  { value: "rsi", label: "RSI", group: "Momentum", hasPeriod: true, fields: [] },
+  { value: "macd", label: "MACD", group: "Momentum", hasPeriod: false, fields: ["macd_signal", "macd_hist"] },
+  { value: "adx", label: "ADX", group: "Momentum", hasPeriod: true, fields: ["di_plus", "di_minus"] },
+  { value: "atr", label: "ATR", group: "Volatility", hasPeriod: true, fields: [] },
+  { value: "bollinger", label: "Bollinger", group: "Volatility", hasPeriod: true, fields: ["bb_upper", "bb_lower"] },
+  { value: "obv", label: "OBV", group: "Volume", hasPeriod: false, fields: [] },
+  { value: "supertrend", label: "Supertrend", group: "Trend", hasPeriod: true, fields: ["st_dir"] },
 ];
 
 const PRICE_FIELDS = ["open", "high", "low", "close", "volume"];
+
+const KIND_OPTIONS = [
+  { value: "ind", label: "Indicator" },
+  { value: "price", label: "Price" },
+  { value: "const", label: "Constant" },
+];
 
 type Kind = "ind" | "price" | "const";
 
@@ -42,29 +57,23 @@ export default function OperandEditor({
 
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <select
-        className="rounded border border-border bg-page px-2 py-1 text-xs"
-        value={kind}
-        onChange={(e) => setKind(e.target.value as Kind)}
-      >
-        <option value="ind">Indicator</option>
-        <option value="price">Price</option>
-        <option value="const">Constant</option>
-      </select>
+      <Combobox className="w-28" value={kind} onChange={(v) => setKind(v as Kind)} options={KIND_OPTIONS} />
 
       {kind === "ind" && (
         <>
-          <select
-            className="rounded border border-border bg-page px-2 py-1 text-xs"
+          <Combobox
+            className="w-32"
             value={value.ind ?? "ema"}
-            onChange={(e) => onChange({ ind: e.target.value, period: value.period ?? 20 })}
-          >
-            {INDICATORS.map((i) => (
-              <option key={i.value} value={i.value}>
-                {i.label}
-              </option>
-            ))}
-          </select>
+            onChange={(ind) => {
+              const newDef = INDICATORS.find((i) => i.value === ind);
+              onChange({
+                ind,
+                period: newDef?.hasPeriod ? value.period ?? 20 : null,
+                field: newDef?.fields.includes(value.field ?? "") ? value.field : null,
+              });
+            }}
+            options={INDICATORS.map((i) => ({ value: i.value, label: i.label, group: i.group }))}
+          />
           {indicatorDef?.hasPeriod && (
             <NumberField
               className="w-16 rounded border border-border bg-page px-2 py-1 text-xs"
@@ -73,34 +82,23 @@ export default function OperandEditor({
             />
           )}
           {indicatorDef && indicatorDef.fields.length > 0 && (
-            <select
-              className="rounded border border-border bg-page px-2 py-1 text-xs"
+            <Combobox
+              className="w-28"
               value={value.field ?? ""}
-              onChange={(e) => onChange({ ...value, field: e.target.value || null })}
-            >
-              <option value="">(primary)</option>
-              {indicatorDef.fields.map((f) => (
-                <option key={f} value={f}>
-                  {f}
-                </option>
-              ))}
-            </select>
+              onChange={(field) => onChange({ ...value, field: field || null })}
+              options={[{ value: "", label: "(primary)" }, ...indicatorDef.fields.map((f) => ({ value: f, label: f }))]}
+            />
           )}
         </>
       )}
 
       {kind === "price" && (
-        <select
-          className="rounded border border-border bg-page px-2 py-1 text-xs"
+        <Combobox
+          className="w-28"
           value={value.price ?? "close"}
-          onChange={(e) => onChange({ price: e.target.value })}
-        >
-          {PRICE_FIELDS.map((f) => (
-            <option key={f} value={f}>
-              {f}
-            </option>
-          ))}
-        </select>
+          onChange={(price) => onChange({ price })}
+          options={PRICE_FIELDS.map((f) => ({ value: f, label: f }))}
+        />
       )}
 
       {kind === "const" && (

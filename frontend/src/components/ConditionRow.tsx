@@ -1,4 +1,5 @@
 import { Condition } from "@/lib/api";
+import Combobox from "./Combobox";
 import NumberField from "./NumberField";
 import OperandEditor from "./OperandEditor";
 
@@ -31,24 +32,18 @@ export default function ConditionRow({
     <div className="flex flex-wrap items-center gap-2 rounded border border-border bg-page/50 p-2">
       <OperandEditor value={value.left} onChange={(left) => onChange({ ...value, left })} />
 
-      <select
-        className="rounded border border-border bg-page px-2 py-1 text-xs"
+      <Combobox
+        className="w-36"
         value={value.op}
-        onChange={(e) => {
-          const op = e.target.value;
+        onChange={(op) => {
           onChange(
             NEEDS_BARS.has(op)
               ? { ...value, op, right: null, bars: value.bars ?? 3 }
               : { ...value, op, bars: null, right: value.right ?? { const: 0 } }
           );
         }}
-      >
-        {OPERATORS.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
+        options={OPERATORS}
+      />
 
       {isUnary ? (
         <div className="flex items-center gap-1 text-xs text-text-secondary">

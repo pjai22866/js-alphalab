@@ -1,11 +1,11 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import Card from "@/components/Card";
 import ChatStrategySummaryPanel from "@/components/ChatStrategySummaryPanel";
 import Pill from "@/components/Pill";
-import { api, Condition, RuleGroup, StrategyConfig } from "@/lib/api";
+import { Condition, RuleGroup, StrategyConfig } from "@/lib/api";
+import { useBuilderDraft } from "@/lib/builderDraft";
 import { DEFAULT_RISK } from "@/lib/presets";
 import { FormulaParseError, parseFormula } from "@/lib/ruleFormula";
 
@@ -55,8 +55,6 @@ interface ChatMessage {
   text: string;
 }
 
-const EMPTY_GROUP: RuleGroup = { all: [] };
-
 function mergeCondition(
   group: RuleGroup,
   parsedGroup: RuleGroup,
@@ -72,8 +70,8 @@ function mergeCondition(
   return { all: [...group.all.slice(0, -1), { any: [...lastConditions, ...newConditions] }] };
 }
 
-export default function ChatBuilderPage() {
-  const router = useRouter();
+export default function ChatBuilderTab({ onSwitchToWizard }: { onSwitchToWizard: () => void }) {
+  const draft = useBuilderDraft();
   const [messages, setMessages] = useState<ChatMessage[]>([
     { id: 0, role: "bot", text: "Let's build a strategy together. What timeframe should it trade on?" },
   ]);
@@ -81,36 +79,30 @@ export default function ChatBuilderPage() {
   const [freeText, setFreeText] = useState("");
   const [conditionError, setConditionError] = useState<string | null>(null);
   const [entryCombinator, setEntryCombinator] = useState<"and" | "or" | null>(null);
-  const [runError, setRunError] = useState<string | null>(null);
-  const [running, setRunning] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const [timeframe, setTimeframe] = useState<string | undefined>(undefined);
-  const [direction, setDirection] = useState<StrategyConfig["direction"] | undefined>(undefined);
   const [side, setSide] = useState<"long" | "short">("long");
-  const [entryLong, setEntryLong] = useState<RuleGroup>(EMPTY_GROUP);
-  const [exitLong, setExitLong] = useState<RuleGroup | "skipped" | undefined>(undefined);
-  const [entryShort, setEntryShort] = useState<RuleGroup>(EMPTY_GROUP);
-  const [exitShort, setExitShort] = useState<RuleGroup | "skipped" | undefined>(undefined);
-  const [htf, setHtf] = useState<{ timeframe: string; rules: RuleGroup } | "skipped" | undefined>(undefined);
   const [htfTimeframeDraft, setHtfTimeframeDraft] = useState<string | undefined>(undefined);
 
-  const [stopType, setStopType] = useState<"fixed" | "atr" | "swing" | undefined>(undefined);
-  const [stopPct, setStopPct] = useState<number | undefined>(undefined);
-  const [atrPeriod, setAtrPeriod] = useState<number | undefined>(undefined);
-  const [atrMult, setAtrMult] = useState<number | undefined>(undefined);
-  const [swingPeriod, setSwingPeriod] = useState<number | undefined>(undefined);
-  const [swingBuffer, setSwingBuffer] = useState<number | undefined>(undefined);
-  const [targetRR, setTargetRR] = useState<number | undefined>(undefined);
-  const [trailingEnabled, setTrailingEnabled] = useState<boolean | undefined>(undefined);
-  const [trailingAfter1R, setTrailingAfter1R] = useState(false);
-  const [trailingPeriod, setTrailingPeriod] = useState<number | undefined>(undefined);
-  const [trailingMult, setTrailingMult] = useState<number | undefined>(undefined);
-  const [riskPct, setRiskPct] = useState<number | undefined>(undefined);
-  const [capital, setCapital] = useState<number | undefined>(undefined);
-  const [commissionPct, setCommissionPct] = useState<number | undefined>(undefined);
-  const [slippagePct, setSlippagePct] = useState<number | undefined>(undefined);
-  const [maxOpenPositions, setMaxOpenPositions] = useState<number | undefined>(undefined);
+  // These three fields are optional/skippable in the conversation, so the
+  // shared draft's resolved value alone can't distinguish "not asked yet"
+  // from "asked and skipped" (both look like an empty rule group / disabled
+  // HTF). Track that distinction locally without duplicating the data itself.
+  const [exitLongAsked, setExitLongAsked] = useState(false);
+  const [exitShortAsked, setExitShortAsked] = useState(false);
+  const [htfAsked, setHtfAsked] = useState(false);
+
+  const [answered, setAnswered] = useState({
+    timeframe: false,
+    direction: false,
+    stop: false,
+    targetRR: false,
+    trailing: false,
+    riskPct: false,
+    capital: false,
+    costs: false,
+    maxPositions: false,
+  });
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -135,7 +127,8 @@ export default function ChatBuilderPage() {
       return;
     }
     setConditionError(null);
-    setTimeframe(value);
+    draft.setTimeframe(value);
+    setAnswered((a) => ({ ...a, timeframe: true }));
     appendUser(value);
     setFreeText("");
     goTo("direction", "Got it. Which direction -- long, short, or both?");
@@ -148,7 +141,8 @@ export default function ChatBuilderPage() {
       return;
     }
     setConditionError(null);
-    setDirection(normalized as StrategyConfig["direction"]);
+    draft.setDirection(normalized as StrategyConfig["direction"]);
+    setAnswered((a) => ({ ...a, direction: true }));
     appendUser(normalized);
     setFreeText("");
     const firstSide = normalized === "short" ? "short" : "long";
@@ -164,12 +158,15 @@ export default function ChatBuilderPage() {
 
   function submitEntryCondition(text: string) {
     try {
-      const parsed = parseFormula(text, timeframe ?? "day", side === "long");
+      const parsed = parseFormula(text, draft.timeframe, side === "long");
       if (parsed.group.all.length === 0) throw new FormulaParseError("Enter at least one condition.");
-      const setEntry = side === "long" ? setEntryLong : setEntryShort;
+      const setEntry = side === "long" ? draft.setEntryLong : draft.setEntryShort;
       setEntry((prev) => mergeCondition(prev, parsed.group, entryCombinator));
       if (parsed.htf && side === "long") {
-        setHtf({ timeframe: parsed.htf.timeframe, rules: parsed.htf.rules });
+        draft.setHtfEnabled(true);
+        draft.setHtfTimeframe(parsed.htf.timeframe);
+        draft.setHtfRules(parsed.htf.rules);
+        setHtfAsked(true);
       }
       setConditionError(null);
       setEntryCombinator(null);
@@ -193,7 +190,7 @@ export default function ChatBuilderPage() {
   }
 
   function afterExitForSide() {
-    if (direction === "both" && side === "long") {
+    if (draft.direction === "both" && side === "long") {
       setSide("short");
       setEntryCombinator(null);
       goTo(
@@ -207,7 +204,7 @@ export default function ChatBuilderPage() {
 
   function submitExitAsk(add: boolean) {
     if (!add) {
-      (side === "long" ? setExitLong : setExitShort)("skipped");
+      (side === "long" ? setExitLongAsked : setExitShortAsked)(true);
       appendUser("Skip exit rule");
       afterExitForSide();
       return;
@@ -218,10 +215,11 @@ export default function ChatBuilderPage() {
 
   function submitExitCondition(text: string) {
     try {
-      const parsed = parseFormula(text, timeframe ?? "day", false);
+      const parsed = parseFormula(text, draft.timeframe, false);
       if (parsed.group.all.length === 0) throw new FormulaParseError("Enter at least one condition.");
-      const setExit = side === "long" ? setExitLong : setExitShort;
-      setExit((prev) => mergeCondition(prev === "skipped" || !prev ? EMPTY_GROUP : prev, parsed.group, entryCombinator));
+      const setExit = side === "long" ? draft.setExitLong : draft.setExitShort;
+      setExit((prev) => mergeCondition(prev, parsed.group, entryCombinator));
+      (side === "long" ? setExitLongAsked : setExitShortAsked)(true);
       setConditionError(null);
       setEntryCombinator(null);
       appendUser(text);
@@ -245,7 +243,8 @@ export default function ChatBuilderPage() {
 
   function submitHtfAsk(add: boolean) {
     if (!add) {
-      setHtf("skipped");
+      draft.setHtfEnabled(false);
+      setHtfAsked(true);
       appendUser("Skip HTF filter");
       goTo("stop_type", "Now risk. What kind of stop-loss -- fixed %, ATR-based, or swing-low?");
       return;
@@ -255,8 +254,8 @@ export default function ChatBuilderPage() {
   }
 
   function submitHtfTimeframe(value: string) {
-    if (!TIMEFRAMES.includes(value) || value === timeframe) {
-      setConditionError(`Pick a timeframe other than the base (${timeframe}).`);
+    if (!TIMEFRAMES.includes(value) || value === draft.timeframe) {
+      setConditionError(`Pick a timeframe other than the base (${draft.timeframe}).`);
       return;
     }
     setConditionError(null);
@@ -270,7 +269,10 @@ export default function ChatBuilderPage() {
     try {
       const parsed = parseFormula(text, htfTimeframeDraft ?? "day", false);
       if (parsed.group.all.length === 0) throw new FormulaParseError("Enter at least one condition.");
-      setHtf({ timeframe: htfTimeframeDraft!, rules: parsed.group });
+      draft.setHtfEnabled(true);
+      draft.setHtfTimeframe(htfTimeframeDraft!);
+      draft.setHtfRules(parsed.group);
+      setHtfAsked(true);
       setConditionError(null);
       appendUser(text);
       setFreeText("");
@@ -281,19 +283,14 @@ export default function ChatBuilderPage() {
   }
 
   function submitStopType(value: "fixed" | "atr" | "swing") {
-    setStopType(value);
+    draft.setStopType(value);
     appendUser(value);
     if (value === "fixed") goTo("stop_fixed_pct", "What stop % (e.g. 5)?");
     else if (value === "atr") goTo("stop_atr_period", "ATR period (e.g. 14)?");
     else goTo("stop_swing_period", "Swing lookback, in bars (e.g. 10)?");
   }
 
-  function submitNumber(
-    raw: string,
-    onValid: (n: number) => void,
-    next: Phase,
-    botText: string
-  ) {
+  function submitNumber(raw: string, onValid: (n: number) => void, next: Phase, botText: string) {
     const n = Number(raw);
     if (raw.trim() === "" || Number.isNaN(n)) {
       setConditionError("Enter a number.");
@@ -308,21 +305,23 @@ export default function ChatBuilderPage() {
 
   function submitTrailingAsk(choice: "no" | "immediate" | "after1r") {
     if (choice === "no") {
-      setTrailingEnabled(false);
+      draft.setTrailingEnabled(false);
+      setAnswered((a) => ({ ...a, trailing: true }));
       appendUser("No trailing");
       goTo("risk_pct", "What % of capital should each trade risk (e.g. 1)?");
       return;
     }
-    setTrailingEnabled(true);
-    setTrailingAfter1R(choice === "after1r");
+    draft.setTrailingEnabled(true);
+    draft.setTrailingAfter1R(choice === "after1r");
     appendUser(choice === "immediate" ? "Trail immediately" : "Trail after +1R");
     goTo("trailing_period", "Trailing ATR period (e.g. 14)?");
   }
 
   function submitCostsAsk(useDefaults: boolean) {
     if (useDefaults) {
-      setCommissionPct(DEFAULT_RISK.commission_pct);
-      setSlippagePct(DEFAULT_RISK.slippage_pct);
+      draft.setCommissionPct(DEFAULT_RISK.commission_pct ?? 0.03);
+      draft.setSlippagePct(DEFAULT_RISK.slippage_pct ?? 0.05);
+      setAnswered((a) => ({ ...a, costs: true }));
       appendUser(`Use defaults (${DEFAULT_RISK.commission_pct}% / ${DEFAULT_RISK.slippage_pct}%)`);
       goTo("max_positions", "Max open positions at once (e.g. 10)?");
       return;
@@ -338,97 +337,85 @@ export default function ChatBuilderPage() {
     if (phase === "exit_condition") return submitExitCondition(value);
     if (phase === "htf_timeframe") return submitHtfTimeframe(value);
     if (phase === "htf_condition") return submitHtfCondition(value);
-    if (phase === "stop_fixed_pct") return submitNumber(value, setStopPct, "target_rr", "Target reward:risk (e.g. 2)?");
-    if (phase === "stop_atr_period") return submitNumber(value, setAtrPeriod, "stop_atr_mult", "ATR multiplier (e.g. 2)?");
+    if (phase === "stop_fixed_pct")
+      return submitNumber(value, draft.setStopPct, "target_rr", "Target reward:risk (e.g. 2)?");
+    if (phase === "stop_atr_period")
+      return submitNumber(value, draft.setAtrPeriod, "stop_atr_mult", "ATR multiplier (e.g. 2)?");
     if (phase === "stop_atr_mult")
-      return submitNumber(value, setAtrMult, "target_rr", "Target reward:risk (e.g. 2)?");
+      return submitNumber(value, draft.setAtrMult, "target_rr", "Target reward:risk (e.g. 2)?");
     if (phase === "stop_swing_period")
-      return submitNumber(value, setSwingPeriod, "stop_swing_buffer", "Buffer % below the swing low (e.g. 0.5)?");
+      return submitNumber(
+        value,
+        draft.setSwingPeriod,
+        "stop_swing_buffer",
+        "Buffer % below the swing low (e.g. 0.5)?"
+      );
     if (phase === "stop_swing_buffer")
-      return submitNumber(value, setSwingBuffer, "target_rr", "Target reward:risk (e.g. 2)?");
+      return submitNumber(value, draft.setSwingBuffer, "target_rr", "Target reward:risk (e.g. 2)?");
     if (phase === "target_rr")
-      return submitNumber(value, setTargetRR, "trailing_ask", "Trail the stop as price moves in your favor?");
+      return submitNumber(
+        value,
+        (n) => {
+          draft.setTargetRR(n);
+          setAnswered((a) => ({ ...a, stop: true, targetRR: true }));
+        },
+        "trailing_ask",
+        "Trail the stop as price moves in your favor?"
+      );
     if (phase === "trailing_period")
-      return submitNumber(value, setTrailingPeriod, "trailing_mult", "Trailing ATR multiplier (e.g. 3)?");
+      return submitNumber(value, draft.setTrailingPeriod, "trailing_mult", "Trailing ATR multiplier (e.g. 3)?");
     if (phase === "trailing_mult")
-      return submitNumber(value, setTrailingMult, "risk_pct", "What % of capital should each trade risk (e.g. 1)?");
+      return submitNumber(
+        value,
+        (n) => {
+          draft.setTrailingMult(n);
+          setAnswered((a) => ({ ...a, trailing: true }));
+        },
+        "risk_pct",
+        "What % of capital should each trade risk (e.g. 1)?"
+      );
     if (phase === "risk_pct")
-      return submitNumber(value, setRiskPct, "capital", "Starting capital (e.g. 1000000)?");
+      return submitNumber(
+        value,
+        (n) => {
+          draft.setRiskPct(n);
+          setAnswered((a) => ({ ...a, riskPct: true }));
+        },
+        "capital",
+        "Starting capital (e.g. 1000000)?"
+      );
     if (phase === "capital")
-      return submitNumber(value, setCapital, "costs_ask", "Use standard commission/slippage defaults?");
+      return submitNumber(
+        value,
+        (n) => {
+          draft.setCapital(n);
+          setAnswered((a) => ({ ...a, capital: true }));
+        },
+        "costs_ask",
+        "Use standard commission/slippage defaults?"
+      );
     if (phase === "costs_commission")
-      return submitNumber(value, setCommissionPct, "costs_slippage", "Slippage % per fill (e.g. 0.05)?");
+      return submitNumber(value, draft.setCommissionPct, "costs_slippage", "Slippage % per fill (e.g. 0.05)?");
     if (phase === "costs_slippage")
-      return submitNumber(value, setSlippagePct, "max_positions", "Max open positions at once (e.g. 10)?");
+      return submitNumber(
+        value,
+        (n) => {
+          draft.setSlippagePct(n);
+          setAnswered((a) => ({ ...a, costs: true }));
+        },
+        "max_positions",
+        "Max open positions at once (e.g. 10)?"
+      );
     if (phase === "max_positions")
-      return submitNumber(value, setMaxOpenPositions, "review", "Here's the full strategy -- ready to run it?");
-  }
-
-  function buildConfig(): StrategyConfig {
-    const stop =
-      stopType === "fixed"
-        ? { type: "fixed" as const, pct: stopPct ?? 5 }
-        : stopType === "swing"
-        ? { type: "swing" as const, period: swingPeriod ?? 10, buffer_pct: swingBuffer ?? 0.5 }
-        : // Falls back to DEFAULT_RISK's own stop type/params when the stop
-          // question hasn't been answered yet (e.g. switching to the classic
-          // form early), rather than defaulting to a different type here.
-          {
-            type: "atr" as const,
-            period: atrPeriod ?? DEFAULT_RISK.stop.period ?? 14,
-            mult: atrMult ?? DEFAULT_RISK.stop.mult ?? 2.0,
-          };
-
-    const dir = direction ?? "long";
-    return {
-      name: "Chat-built strategy",
-      timeframe: timeframe ?? "day",
-      date_range: { from: "2024-01-01", to: "2026-07-01" },
-      direction: dir,
-      entry_long: dir !== "short" ? entryLong : null,
-      exit_long: dir !== "short" && exitLong && exitLong !== "skipped" ? exitLong : null,
-      entry_short: dir !== "long" ? entryShort : null,
-      exit_short: dir !== "long" && exitShort && exitShort !== "skipped" ? exitShort : null,
-      htf_filter:
-        htf && htf !== "skipped"
-          ? { enabled: true, timeframe: htf.timeframe, all: htf.rules.all }
-          : { enabled: false, timeframe: null, all: [] },
-      risk: {
-        stop,
-        target: { type: "rr", ratio: targetRR ?? DEFAULT_RISK.target.ratio },
-        trailing: trailingEnabled
-          ? {
-              enabled: true,
-              period: trailingPeriod ?? 14,
-              mult: trailingMult ?? 3.0,
-              activate_after_1r: trailingAfter1R,
-            }
-          : { enabled: false },
-        sizing: { type: "risk_pct", value: riskPct ?? DEFAULT_RISK.sizing.value },
-        capital: capital ?? DEFAULT_RISK.capital,
-        commission_pct: commissionPct ?? DEFAULT_RISK.commission_pct,
-        slippage_pct: slippagePct ?? DEFAULT_RISK.slippage_pct,
-        max_open_positions: maxOpenPositions ?? DEFAULT_RISK.max_open_positions,
-      },
-    };
-  }
-
-  async function handleRun() {
-    setRunning(true);
-    setRunError(null);
-    try {
-      const strategy = await api.createStrategy(buildConfig());
-      const { run_id } = await api.triggerRun(strategy.id);
-      router.push(`/results/${run_id}`);
-    } catch (err) {
-      setRunError(err instanceof Error ? err.message : String(err));
-      setRunning(false);
-    }
-  }
-
-  function handleSwitchToClassic() {
-    localStorage.setItem("alphalab_clone_config", JSON.stringify(buildConfig()));
-    router.push("/builder/classic?clone=1");
+      return submitNumber(
+        value,
+        (n) => {
+          draft.setMaxOpenPositions(n);
+          setAnswered((a) => ({ ...a, maxPositions: true }));
+        },
+        "review",
+        "Here's the full strategy -- ready to run it?"
+      );
   }
 
   function renderInput() {
@@ -521,7 +508,7 @@ export default function ChatBuilderPage() {
       case "htf_timeframe":
         return (
           <div className="flex flex-wrap gap-2">
-            {TIMEFRAMES.filter((tf) => tf !== timeframe).map((tf) => (
+            {TIMEFRAMES.filter((tf) => tf !== draft.timeframe).map((tf) => (
               <Pill key={tf} active={false} onClick={() => submitHtfTimeframe(tf)}>
                 {tf}
               </Pill>
@@ -580,15 +567,18 @@ export default function ChatBuilderPage() {
       case "review":
         return (
           <div className="flex flex-col gap-3">
-            {runError && (
-              <div className="rounded-lg border border-loss/30 bg-loss/10 p-3 text-sm text-loss">{runError}</div>
+            {draft.globalError && (
+              <div className="rounded-lg border border-loss/30 bg-loss/10 p-3 text-sm text-loss">
+                {draft.globalError}
+              </div>
             )}
             <button
-              onClick={handleRun}
-              disabled={running}
+              onClick={draft.handleRun}
+              disabled={draft.running || draft.hasBlockingErrors}
+              title={draft.runBlockedReason}
               className="w-fit rounded-lg bg-accent px-5 py-2 text-sm font-medium text-page transition-opacity duration-150 hover:opacity-90 disabled:opacity-50"
             >
-              {running ? "Starting..." : "Run backtest"}
+              {draft.running ? "Starting..." : "Run backtest"}
             </button>
           </div>
         );
@@ -598,12 +588,11 @@ export default function ChatBuilderPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6 pb-16">
-      <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold tracking-tight">Chat Builder</h1>
+    <div className="flex flex-col gap-6">
+      <div className="flex justify-end">
         <button
-          onClick={handleSwitchToClassic}
-          className="rounded-md border border-border px-3 py-1.5 text-sm text-text-secondary transition-colors duration-150 hover:bg-hover hover:text-text"
+          onClick={onSwitchToWizard}
+          className="text-sm text-accent hover:underline"
         >
           Switch to classic form
         </button>
@@ -633,26 +622,30 @@ export default function ChatBuilderPage() {
 
         <ChatStrategySummaryPanel
           state={{
-            timeframe,
-            direction,
-            entryLong: entryLong.all.length > 0 ? entryLong : undefined,
-            exitLong,
-            entryShort: entryShort.all.length > 0 ? entryShort : undefined,
-            exitShort,
-            htf,
-            stopType,
-            stopPct,
-            atrPeriod,
-            atrMult,
-            swingPeriod,
-            swingBuffer,
-            targetRR,
-            trailingEnabled,
-            riskPct,
-            capital,
-            commissionPct,
-            slippagePct,
-            maxOpenPositions,
+            timeframe: answered.timeframe ? draft.timeframe : undefined,
+            direction: answered.direction ? draft.direction : undefined,
+            entryLong: draft.entryLong.all.length > 0 ? draft.entryLong : undefined,
+            exitLong: !exitLongAsked ? undefined : draft.exitLong.all.length > 0 ? draft.exitLong : "skipped",
+            entryShort: draft.entryShort.all.length > 0 ? draft.entryShort : undefined,
+            exitShort: !exitShortAsked ? undefined : draft.exitShort.all.length > 0 ? draft.exitShort : "skipped",
+            htf: !htfAsked
+              ? undefined
+              : draft.htfEnabled
+              ? { timeframe: draft.htfTimeframe, rules: draft.htfRules }
+              : "skipped",
+            stopType: answered.stop ? draft.stopType : undefined,
+            stopPct: draft.stopPct,
+            atrPeriod: draft.atrPeriod,
+            atrMult: draft.atrMult,
+            swingPeriod: draft.swingPeriod,
+            swingBuffer: draft.swingBuffer,
+            targetRR: answered.targetRR ? draft.targetRR : undefined,
+            trailingEnabled: answered.trailing ? draft.trailingEnabled : undefined,
+            riskPct: answered.riskPct ? draft.riskPct : undefined,
+            capital: answered.capital ? draft.capital : undefined,
+            commissionPct: answered.costs ? draft.commissionPct : undefined,
+            slippagePct: answered.costs ? draft.slippagePct : undefined,
+            maxOpenPositions: answered.maxPositions ? draft.maxOpenPositions : undefined,
           }}
         />
       </div>
@@ -674,7 +667,7 @@ function FreeTextRow({
   return (
     <div className="flex gap-2">
       <input
-        type={numeric ? "text" : "text"}
+        type="text"
         className="font-data flex-1 rounded-md border border-border bg-page px-3 py-1.5 text-sm transition-colors duration-150 focus:border-border-strong focus:outline-none"
         placeholder={numeric ? "Type a number..." : "Or type your own..."}
         value={value}
