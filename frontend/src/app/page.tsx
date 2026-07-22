@@ -1,65 +1,131 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import Card from "@/components/Card";
+import MetricCard from "@/components/MetricCard";
+import { api, DataJobOut, RunOut, StrategyOut } from "@/lib/api";
+
+function formatDate(iso: string) {
+  return new Date(iso).toLocaleString();
+}
+
+export default function DashboardPage() {
+  const [runs, setRuns] = useState<RunOut[]>([]);
+  const [bestRun, setBestRun] = useState<RunOut | null>(null);
+  const [strategies, setStrategies] = useState<Record<number, StrategyOut>>({});
+  const [dataJobs, setDataJobs] = useState<DataJobOut[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      const [recent, best, jobs] = await Promise.all([
+        api.listRuns({ sort_by: "created_at", limit: 10 }),
+        api.listRuns({ sort_by: "sharpe", limit: 1 }),
+        api.listDataJobs(),
+      ]);
+      if (cancelled) return;
+
+      setRuns(recent);
+      setBestRun(best[0] ?? null);
+      setDataJobs(jobs);
+
+      const strategyIds = Array.from(
+        new Set([...recent.map((r) => r.strategy_id), ...best.map((r) => r.strategy_id)])
+      );
+      const loaded = await Promise.all(strategyIds.map((id) => api.getStrategy(id)));
+      if (cancelled) return;
+      setStrategies(Object.fromEntries(loaded.map((s) => [s.id, s])));
+      setLoading(false);
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const runsThisWeek = runs.filter((r) => new Date(r.created_at).getTime() >= weekAgo).length;
+  const dataHealthy = !dataJobs.some((j) => j.status === "failed");
+
+  if (loading) {
+    return <div className="text-text-secondary">Loading dashboard...</div>;
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <div className="flex flex-col gap-6">
+      <h1 className="text-2xl font-semibold">Dashboard</h1>
+
+      <div className="grid grid-cols-3 gap-4">
+        <MetricCard
+          label="Best strategy by Sharpe"
+          value={
+            bestRun && bestRun.sharpe != null
+              ? `${strategies[bestRun.strategy_id]?.name ?? "—"} · ${bestRun.sharpe.toFixed(2)}`
+              : "—"
+          }
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+        <MetricCard label="Runs this week" value={String(runsThisWeek)} />
+        <MetricCard
+          label="Data health"
+          value={dataHealthy ? "OK" : "Attention needed"}
+          tone={dataHealthy ? "gain" : "loss"}
+        />
+      </div>
+
+      <Card>
+        <div className="mb-3 text-sm font-medium text-text-secondary">Recent runs</div>
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-text-secondary border-b border-border">
+              <th className="pb-2 font-normal">Strategy</th>
+              <th className="pb-2 font-normal">Status</th>
+              <th className="pb-2 font-normal">Sharpe</th>
+              <th className="pb-2 font-normal">Net P&L</th>
+              <th className="pb-2 font-normal">Date</th>
+            </tr>
+          </thead>
+          <tbody>
+            {runs.map((run) => (
+              <tr key={run.id} className="border-b border-border last:border-0">
+                <td className="py-2">
+                  <Link href={`/results/${run.id}`} className="hover:text-accent">
+                    {strategies[run.strategy_id]?.name ?? `Strategy #${run.strategy_id}`}
+                  </Link>
+                </td>
+                <td className="py-2">
+                  {run.status === "running"
+                    ? `Running - ${run.progress_pct}%`
+                    : run.status.charAt(0).toUpperCase() + run.status.slice(1)}
+                </td>
+                <td className="py-2">{run.sharpe != null ? run.sharpe.toFixed(2) : "—"}</td>
+                <td
+                  className={`py-2 ${
+                    run.net_pnl_pct != null
+                      ? run.net_pnl_pct >= 0
+                        ? "text-gain"
+                        : "text-loss"
+                      : ""
+                  }`}
+                >
+                  {run.net_pnl_pct != null ? `${run.net_pnl_pct.toFixed(2)}%` : "—"}
+                </td>
+                <td className="py-2 text-text-secondary">{formatDate(run.created_at)}</td>
+              </tr>
+            ))}
+            {runs.length === 0 && (
+              <tr>
+                <td colSpan={5} className="py-4 text-center text-text-secondary">
+                  No runs yet.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </Card>
     </div>
   );
 }

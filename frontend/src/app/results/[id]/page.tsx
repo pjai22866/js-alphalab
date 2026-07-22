@@ -1,0 +1,220 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import Card from "@/components/Card";
+import MetricCard from "@/components/MetricCard";
+import EquityChart from "@/components/EquityChart";
+import MonthlyHeatmap from "@/components/MonthlyHeatmap";
+import TradeTable from "@/components/TradeTable";
+import { api, EquityPointOut, RunOut, StrategyOut } from "@/lib/api";
+
+const TABS = ["Overview", "Equity & DD", "Trades", "Monthly returns", "Config"] as const;
+type Tab = (typeof TABS)[number];
+
+function fmtPct(v: unknown): string {
+  if (v == null) return "—";
+  if (v === "Infinity") return "∞";
+  if (v === "-Infinity") return "-∞";
+  if (typeof v === "number") return `${v.toFixed(2)}%`;
+  return String(v);
+}
+
+function fmtNum(v: unknown, digits = 2): string {
+  if (v == null) return "—";
+  if (v === "Infinity") return "∞";
+  if (v === "-Infinity") return "-∞";
+  if (typeof v === "number") return v.toFixed(digits);
+  return String(v);
+}
+
+export default function ResultsPage() {
+  const params = useParams<{ id: string }>();
+  const router = useRouter();
+  const runId = Number(params.id);
+
+  const [run, setRun] = useState<RunOut | null>(null);
+  const [strategy, setStrategy] = useState<StrategyOut | null>(null);
+  const [equityPoints, setEquityPoints] = useState<EquityPointOut[]>([]);
+  const [tab, setTab] = useState<Tab>("Overview");
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      const r = await api.getRun(runId);
+      if (cancelled) return;
+      setRun(r);
+      const s = await api.getStrategy(r.strategy_id);
+      if (cancelled) return;
+      setStrategy(s);
+
+      if (r.status === "completed") {
+        const points = await api.getRunEquityPoints(runId);
+        if (!cancelled) setEquityPoints(points);
+      }
+
+      if (r.status === "pending" || r.status === "running") {
+        pollRef.current = setInterval(async () => {
+          const status = await api.getRunStatus(runId);
+          if (status.status !== "pending" && status.status !== "running") {
+            const full = await api.getRun(runId);
+            setRun(full);
+            if (full.status === "completed") {
+              const points = await api.getRunEquityPoints(runId);
+              setEquityPoints(points);
+            }
+            if (pollRef.current) clearInterval(pollRef.current);
+          } else {
+            setRun((prev) => (prev ? { ...prev, progress_pct: status.progress_pct, status: status.status } : prev));
+          }
+        }, 3000);
+      }
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+      if (pollRef.current) clearInterval(pollRef.current);
+    };
+  }, [runId]);
+
+  function handleCloneAndEdit() {
+    if (!run) return;
+    localStorage.setItem("alphalab_clone_config", JSON.stringify(run.config_snapshot));
+    router.push("/builder?clone=1");
+  }
+
+  function handleExport() {
+    if (!run) return;
+    const blob = new Blob([JSON.stringify(run, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `run-${run.id}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  if (!run) return <div className="text-text-secondary">Loading...</div>;
+
+  const metrics = run.metrics ?? {};
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex items-start justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold">
+            {strategy?.name ?? `Strategy #${run.strategy_id}`} · Run #{run.id}
+          </h1>
+          <div className="text-sm text-text-secondary">
+            {run.status === "running" ? `Running - ${run.progress_pct}%` : run.status} ·{" "}
+            {run.config_snapshot.universe} · {run.config_snapshot.timeframe}
+          </div>
+        </div>
+        <div className="flex gap-2">
+          <button
+            onClick={handleCloneAndEdit}
+            className="rounded-md border border-border px-3 py-1.5 text-sm text-text-secondary hover:text-text"
+          >
+            Clone and edit
+          </button>
+          <button
+            onClick={handleExport}
+            className="rounded-md border border-border px-3 py-1.5 text-sm text-text-secondary hover:text-text"
+          >
+            Export
+          </button>
+        </div>
+      </div>
+
+      <div className="flex gap-1 border-b border-border">
+        {TABS.map((t) => (
+          <button
+            key={t}
+            onClick={() => setTab(t)}
+            className={`px-3 py-2 text-sm ${
+              tab === t
+                ? "border-b-2 border-accent text-text"
+                : "text-text-secondary hover:text-text"
+            }`}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+
+      {run.status !== "completed" && tab !== "Config" && (
+        <Card>
+          <div className="text-sm text-text-secondary">
+            {run.status === "failed"
+              ? `Run failed: ${String(metrics.error ?? "unknown error")}`
+              : `Run ${run.status} - ${run.progress_pct}% complete...`}
+          </div>
+        </Card>
+      )}
+
+      {run.status === "completed" && tab === "Overview" && (
+        <div className="flex flex-col gap-4">
+          <div className="grid grid-cols-4 gap-4">
+            <MetricCard label="Net P&L" value={fmtPct(run.net_pnl_pct)} tone={run.net_pnl_pct != null && run.net_pnl_pct >= 0 ? "gain" : "loss"} />
+            <MetricCard label={String(metrics.return_metric ?? "Return")} value={fmtPct(metrics.return_metric_value)} />
+            <MetricCard label="Sharpe" value={fmtNum(run.sharpe)} />
+            <MetricCard label="Max DD" value={fmtPct(run.max_dd_pct)} tone="loss" />
+            <MetricCard label="Win rate" value={fmtPct(metrics.win_rate_pct)} />
+            <MetricCard label="Profit factor" value={fmtNum(metrics.profit_factor)} />
+            <MetricCard label="Exposure" value={fmtPct(metrics.exposure_pct)} />
+            <MetricCard label="Expectancy (R)" value={fmtNum(metrics.expectancy)} />
+          </div>
+          <Card>
+            <div className="mb-2 text-sm font-medium text-text-secondary">Equity curve</div>
+            <EquityChart
+              equityPoints={equityPoints.map((p) => ({ date: p.date, equity: p.equity }))}
+              underwaterCurve={equityPoints.map((p) => ({ date: p.date, drawdown_pct: p.drawdown_pct }))}
+            />
+          </Card>
+        </div>
+      )}
+
+      {run.status === "completed" && tab === "Equity & DD" && (
+        <Card>
+          <EquityChart
+            equityPoints={equityPoints.map((p) => ({ date: p.date, equity: p.equity }))}
+            underwaterCurve={equityPoints.map((p) => ({ date: p.date, drawdown_pct: p.drawdown_pct }))}
+          />
+          <div className="mt-3 grid grid-cols-3 gap-4 text-sm">
+            <div>
+              <div className="text-text-secondary">DD duration</div>
+              <div>{String(metrics.dd_duration_days ?? "—")} days</div>
+            </div>
+            <div>
+              <div className="text-text-secondary">Recovery</div>
+              <div>{metrics.dd_recovery_days != null ? `${metrics.dd_recovery_days} days` : "not yet recovered"}</div>
+            </div>
+            <div>
+              <div className="text-text-secondary">Trough date</div>
+              <div>{String(metrics.dd_trough_date ?? "—")}</div>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {run.status === "completed" && tab === "Trades" && <TradeTable runId={run.id} />}
+
+      {run.status === "completed" && tab === "Monthly returns" && (
+        <Card>
+          <MonthlyHeatmap monthlyReturns={(metrics.monthly_returns as Record<string, Record<string, number>>) ?? {}} />
+        </Card>
+      )}
+
+      {tab === "Config" && (
+        <Card>
+          <pre className="overflow-x-auto text-xs text-text-secondary">
+            {JSON.stringify(run.config_snapshot, null, 2)}
+          </pre>
+        </Card>
+      )}
+    </div>
+  );
+}
