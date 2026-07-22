@@ -12,38 +12,42 @@ YEARS_BACK = 3
 JOB_TYPE = "upstox_intraday_backfill"
 UNIT = "minutes"
 INTERVAL_BY_TIMEFRAME = {"15m": "15", "30m": "30"}
+# Upstox v3 historical-candle rejects (400 UDAPI1148 "Invalid date range")
+# requests spanning too many days; the max window is narrower for finer
+# granularities. 30m tolerates a full quarter; 15m only tolerates ~1 month.
+CHUNK_MONTHS_BY_TIMEFRAME = {"15m": 1, "30m": 3}
 
 
-def generate_quarters(start: date, end: date) -> list[tuple[date, date]]:
+def generate_date_chunks(start: date, end: date, months_per_chunk: int) -> list[tuple[date, date]]:
     year = start.year
-    month = ((start.month - 1) // 3) * 3 + 1
+    month = ((start.month - 1) // months_per_chunk) * months_per_chunk + 1
     cur_start = date(year, month, 1)
-    quarters = []
+    chunks = []
 
     while cur_start <= end:
-        q_end_month = month + 2
-        q_end_year = year
-        if q_end_month > 12:
-            q_end_month -= 12
-            q_end_year += 1
+        chunk_end_month = month + months_per_chunk - 1
+        chunk_end_year = year
+        if chunk_end_month > 12:
+            chunk_end_month -= 12
+            chunk_end_year += 1
 
-        if q_end_month == 12:
-            next_month_first = date(q_end_year + 1, 1, 1)
+        if chunk_end_month == 12:
+            next_month_first = date(chunk_end_year + 1, 1, 1)
         else:
-            next_month_first = date(q_end_year, q_end_month + 1, 1)
+            next_month_first = date(chunk_end_year, chunk_end_month + 1, 1)
         cur_end = next_month_first - timedelta(days=1)
 
         chunk_start = max(cur_start, start)
         chunk_end = min(cur_end, end)
-        quarters.append((chunk_start, chunk_end))
+        chunks.append((chunk_start, chunk_end))
 
-        month += 3
+        month += months_per_chunk
         if month > 12:
             month -= 12
             year += 1
         cur_start = date(year, month, 1)
 
-    return quarters
+    return chunks
 
 
 def run_backfill(timeframe: str) -> None:
@@ -58,7 +62,7 @@ def run_backfill(timeframe: str) -> None:
 
     end = date.today()
     start = end.replace(year=end.year - YEARS_BACK)
-    quarters = generate_quarters(start, end)
+    quarters = generate_date_chunks(start, end, CHUNK_MONTHS_BY_TIMEFRAME[timeframe])
 
     job = (
         session.query(DataJob)

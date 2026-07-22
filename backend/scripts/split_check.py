@@ -9,7 +9,13 @@ from app.engines.data.adapters.upstox_adapter import fetch_intraday_candles
 from app.engines.data.candle_store import upsert_candles
 from app.engines.data.rate_limiter import RateLimiter
 from app.engines.data.upstox_auth import get_valid_access_token
-from scripts.backfill_intraday import INTERVAL_BY_TIMEFRAME, UNIT, YEARS_BACK, generate_quarters
+from scripts.backfill_intraday import (
+    CHUNK_MONTHS_BY_TIMEFRAME,
+    INTERVAL_BY_TIMEFRAME,
+    UNIT,
+    YEARS_BACK,
+    generate_date_chunks,
+)
 
 MISMATCH_THRESHOLD_PCT = 2.0
 
@@ -60,10 +66,10 @@ def redownload_symbol(session, symbol: Symbol, access_token: str, limiter: RateL
 
     end = date.today()
     start = end.replace(year=end.year - YEARS_BACK)
-    quarters = generate_quarters(start, end)
 
     for timeframe, interval in INTERVAL_BY_TIMEFRAME.items():
-        for q_start, q_end in quarters:
+        chunks = generate_date_chunks(start, end, CHUNK_MONTHS_BY_TIMEFRAME[timeframe])
+        for q_start, q_end in chunks:
             rows = fetch_intraday_candles(
                 symbol.upstox_key, UNIT, interval, q_start, q_end, access_token, limiter
             )
