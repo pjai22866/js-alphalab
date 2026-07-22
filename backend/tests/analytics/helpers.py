@@ -36,6 +36,7 @@ TRADES = [
         exit_ts=_ts(date(2024, 1, 3)), exit_price=110.0,
         qty=10, pnl=100.0, r_multiple=2.0, exit_reason="tp",
         both_touched_bar=False, entry_bar_index=0, exit_bar_index=2,
+        commission=1.0, slippage_cost=0.5,
     ),
     Trade(
         symbol="B", direction="long",
@@ -43,6 +44,7 @@ TRADES = [
         exit_ts=_ts(date(2024, 1, 5)), exit_price=180.0,
         qty=5, pnl=-100.0, r_multiple=-1.0, exit_reason="sl",
         both_touched_bar=False, entry_bar_index=3, exit_bar_index=4,
+        commission=1.0, slippage_cost=0.5,
     ),
     Trade(
         symbol="C", direction="long",
@@ -50,5 +52,44 @@ TRADES = [
         exit_ts=_ts(date(2024, 1, 8)), exit_price=70.0,
         qty=20, pnl=400.0, r_multiple=4.0, exit_reason="tp",
         both_touched_bar=False, entry_bar_index=5, exit_bar_index=7,
+        commission=1.0, slippage_cost=0.5,
+    ),
+]
+
+# A direction-mixed set for direction_breakdown tests -- kept separate from
+# TRADES so the well-established win/loss/exit_reason assertions elsewhere
+# don't have to account for a short-side trade.
+DIRECTION_TRADES = [
+    Trade(
+        symbol="A", direction="long",
+        entry_ts=_ts(date(2024, 1, 1)), entry_price=100.0,
+        exit_ts=_ts(date(2024, 1, 3)), exit_price=110.0,
+        qty=10, pnl=100.0, r_multiple=2.0, exit_reason="tp",
+        both_touched_bar=False, entry_bar_index=0, exit_bar_index=2,
+        commission=1.0, slippage_cost=0.5,
+    ),
+    Trade(
+        symbol="B", direction="long",
+        entry_ts=_ts(date(2024, 1, 4)), entry_price=200.0,
+        exit_ts=_ts(date(2024, 1, 5)), exit_price=180.0,
+        qty=5, pnl=-100.0, r_multiple=-1.0, exit_reason="sl",
+        both_touched_bar=False, entry_bar_index=3, exit_bar_index=4,
+        commission=1.0, slippage_cost=0.5,
+    ),
+    Trade(
+        symbol="D", direction="short",
+        entry_ts=_ts(date(2024, 1, 6)), entry_price=50.0,
+        exit_ts=_ts(date(2024, 1, 8)), exit_price=40.0,
+        qty=20, pnl=200.0, r_multiple=2.0, exit_reason="tp",
+        both_touched_bar=False, entry_bar_index=5, exit_bar_index=7,
+        commission=1.0, slippage_cost=0.5,
+    ),
+    Trade(
+        symbol="E", direction="short",
+        entry_ts=_ts(date(2024, 1, 8)), entry_price=60.0,
+        exit_ts=_ts(date(2024, 1, 9)), exit_price=66.0,
+        qty=10, pnl=-60.0, r_multiple=-1.0, exit_reason="sl",
+        both_touched_bar=False, entry_bar_index=7, exit_bar_index=8,
+        commission=1.0, slippage_cost=0.5,
     ),
 ]

@@ -18,6 +18,8 @@ class Trade:
     both_touched_bar: bool
     entry_bar_index: int
     exit_bar_index: int
+    commission: float
+    slippage_cost: float
     entry_snapshot: dict = field(default_factory=dict)
 
 

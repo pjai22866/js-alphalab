@@ -66,7 +66,8 @@ def run_backtest_job(run_id: int) -> None:
         result = run_backtest(symbol_data, config, htf_data, on_progress=on_progress)
 
         metrics = compute_all_metrics(
-            result.equity_points, result.trades, config.risk.capital, rf_annual=0.0
+            result.equity_points, result.trades, config.risk.capital,
+            rf_annual=0.0, direction=config.direction,
         )
         metrics = sanitize_for_json(metrics)
 

@@ -132,6 +132,8 @@ def _close_trade(
     ledger: Ledger,
     position: Position,
     entry_commission: float,
+    entry_slippage_cost: float,
+    exit_slippage_cost: float,
     ts,
     fill_price: float,
     reason: str,
@@ -165,6 +167,8 @@ def _close_trade(
         both_touched_bar=both_touched,
         entry_bar_index=position.entry_bar_index,
         exit_bar_index=exit_bar_index,
+        commission=entry_commission + exit_commission,
+        slippage_cost=entry_slippage_cost + exit_slippage_cost,
         entry_snapshot=position.entry_snapshot,
     )
     ledger.record_trade(trade)
@@ -187,6 +191,7 @@ def run_backtest(
     portfolio = Portfolio(config.risk.capital)
     ledger = Ledger()
     entry_commissions: dict[str, float] = {}
+    entry_slippage_costs: dict[str, float] = {}
 
     pending_entries: list[tuple[str, str]] = []
     pending_exits: list[str] = []
@@ -211,9 +216,12 @@ def run_backtest(
             row_idx = active_symbols[symbol]
             bar = ctx.df.iloc[row_idx]
             position = portfolio.positions[symbol]
-            fill_price = apply_slippage(bar["open"], position.direction, "exit", config.risk.slippage_pct)
+            raw_price = bar["open"]
+            fill_price = apply_slippage(raw_price, position.direction, "exit", config.risk.slippage_pct)
+            exit_slippage_cost = abs(fill_price - raw_price) * position.qty
             _close_trade(
                 portfolio, ledger, position, entry_commissions.pop(symbol, 0.0),
+                entry_slippage_costs.pop(symbol, 0.0), exit_slippage_cost,
                 ts, fill_price, "exit_rule", False, row_idx, config,
             )
             last_exit_row_idx[symbol] = row_idx
@@ -249,7 +257,8 @@ def run_backtest(
             ctx = contexts[symbol]
             row_idx = active_symbols[symbol]
             bar = ctx.df.iloc[row_idx]
-            fill_price = apply_slippage(bar["open"], direction, "entry", config.risk.slippage_pct)
+            raw_price = bar["open"]
+            fill_price = apply_slippage(raw_price, direction, "entry", config.risk.slippage_pct)
 
             stop = _compute_entry_stop(ctx, config, direction, row_idx, fill_price)
             target = compute_target(fill_price, stop, config.risk.target.ratio, direction)
@@ -276,6 +285,7 @@ def run_backtest(
                 trailing_state=trailing_state, entry_snapshot=snapshot, entry_bar_index=row_idx,
             )
             entry_commissions[symbol] = commission
+            entry_slippage_costs[symbol] = abs(fill_price - raw_price) * qty
 
             cash_delta = -(qty * fill_price + commission) if direction == "long" else (qty * fill_price - commission)
             portfolio.open_position(position, cash_delta)
@@ -294,14 +304,15 @@ def run_backtest(
             bar_dict = {"open": bar["open"], "high": bar["high"], "low": bar["low"]}
             exit_check = check_intrabar_exit(bar_dict, position.current_stop, position.target, position.direction)
             if exit_check is not None:
-                fill_price = apply_slippage(
-                    exit_check["fill_price"], position.direction, "exit", config.risk.slippage_pct
-                )
+                raw_price = exit_check["fill_price"]
+                fill_price = apply_slippage(raw_price, position.direction, "exit", config.risk.slippage_pct)
+                exit_slippage_cost = abs(fill_price - raw_price) * position.qty
                 reason = exit_check["exit_reason"]
                 if reason == "sl" and position.trailing_state is not None and position.trailing_state.active:
                     reason = "trailing_stop"
                 _close_trade(
                     portfolio, ledger, position, entry_commissions.pop(symbol, 0.0),
+                    entry_slippage_costs.pop(symbol, 0.0), exit_slippage_cost,
                     ts, fill_price, reason, exit_check["both_touched"], row_idx, config,
                 )
                 last_exit_row_idx[symbol] = row_idx

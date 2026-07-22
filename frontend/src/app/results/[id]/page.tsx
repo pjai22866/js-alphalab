@@ -5,7 +5,10 @@ import { useParams, useRouter } from "next/navigation";
 import Card from "@/components/Card";
 import MetricCard from "@/components/MetricCard";
 import EquityChart from "@/components/EquityChart";
+import ExitReasonsCard, { ExitReasonBreakdown } from "@/components/ExitReasonsCard";
+import LongShortCard, { DirectionBreakdown } from "@/components/LongShortCard";
 import MonthlyHeatmap from "@/components/MonthlyHeatmap";
+import TradePnlHistogram, { PnlBucket } from "@/components/TradePnlHistogram";
 import TradeTable from "@/components/TradeTable";
 import { api, EquityPointOut, RunOut, StrategyOut } from "@/lib/api";
 
@@ -26,6 +29,16 @@ function fmtNum(v: unknown, digits = 2): string {
   if (v === "-Infinity") return "-∞";
   if (typeof v === "number") return v.toFixed(digits);
   return String(v);
+}
+
+function fmtRupee(v: unknown): string {
+  if (v == null || typeof v !== "number") return "—";
+  return `₹${v.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
+}
+
+function fmtDays(v: unknown): string {
+  if (v == null || typeof v !== "number") return "—";
+  return `${v.toFixed(1)}d`;
 }
 
 export default function ResultsPage() {
@@ -166,6 +179,20 @@ export default function ResultsPage() {
             <MetricCard label="Profit factor" value={fmtNum(metrics.profit_factor)} />
             <MetricCard label="Exposure" value={fmtPct(metrics.exposure_pct)} />
             <MetricCard label="Expectancy (R)" value={fmtNum(metrics.expectancy)} />
+            <MetricCard
+              label="Avg monthly return"
+              value={fmtPct(metrics.avg_monthly_return_pct)}
+              tone={
+                typeof metrics.avg_monthly_return_pct === "number"
+                  ? metrics.avg_monthly_return_pct >= 0
+                    ? "gain"
+                    : "loss"
+                  : undefined
+              }
+            />
+            <MetricCard label="Total fees" value={fmtRupee(metrics.total_fees)} tone="loss" />
+            <MetricCard label="Avg win duration" value={fmtDays(metrics.avg_win_duration_days)} />
+            <MetricCard label="Avg loss duration" value={fmtDays(metrics.avg_loss_duration_days)} />
           </div>
           <Card>
             <div className="mb-2 text-sm font-medium text-text-secondary">Equity curve</div>
@@ -174,6 +201,12 @@ export default function ResultsPage() {
               underwaterCurve={equityPoints.map((p) => ({ date: p.date, drawdown_pct: p.drawdown_pct }))}
             />
           </Card>
+          <div className="grid grid-cols-2 gap-4">
+            <ExitReasonsCard breakdown={(metrics.exit_reason_breakdown as ExitReasonBreakdown) ?? {}} />
+            {metrics.direction_breakdown != null && (
+              <LongShortCard breakdown={metrics.direction_breakdown as DirectionBreakdown} />
+            )}
+          </div>
         </div>
       )}
 
@@ -200,7 +233,15 @@ export default function ResultsPage() {
         </Card>
       )}
 
-      {run.status === "completed" && tab === "Trades" && <TradeTable runId={run.id} />}
+      {run.status === "completed" && tab === "Trades" && (
+        <div className="flex flex-col gap-4">
+          <Card>
+            <div className="mb-2 text-sm font-medium text-text-secondary">Trade P&L distribution</div>
+            <TradePnlHistogram buckets={(metrics.trade_pnl_distribution as PnlBucket[]) ?? []} />
+          </Card>
+          <TradeTable runId={run.id} />
+        </div>
+      )}
 
       {run.status === "completed" && tab === "Monthly returns" && (
         <Card>
