@@ -368,13 +368,16 @@ export default function ChatBuilderPage() {
     const stop =
       stopType === "fixed"
         ? { type: "fixed" as const, pct: stopPct ?? 5 }
-        : stopType === "atr"
-        ? {
+        : stopType === "swing"
+        ? { type: "swing" as const, period: swingPeriod ?? 10, buffer_pct: swingBuffer ?? 0.5 }
+        : // Falls back to DEFAULT_RISK's own stop type/params when the stop
+          // question hasn't been answered yet (e.g. switching to the classic
+          // form early), rather than defaulting to a different type here.
+          {
             type: "atr" as const,
             period: atrPeriod ?? DEFAULT_RISK.stop.period ?? 14,
             mult: atrMult ?? DEFAULT_RISK.stop.mult ?? 2.0,
-          }
-        : { type: "swing" as const, period: swingPeriod ?? 10, buffer_pct: swingBuffer ?? 0.5 };
+          };
 
     const dir = direction ?? "long";
     return {
@@ -421,6 +424,11 @@ export default function ChatBuilderPage() {
       setRunError(err instanceof Error ? err.message : String(err));
       setRunning(false);
     }
+  }
+
+  function handleSwitchToClassic() {
+    localStorage.setItem("alphalab_clone_config", JSON.stringify(buildConfig()));
+    router.push("/builder/classic?clone=1");
   }
 
   function renderInput() {
@@ -591,7 +599,15 @@ export default function ChatBuilderPage() {
 
   return (
     <div className="flex flex-col gap-6 pb-16">
-      <h1 className="text-3xl font-bold tracking-tight">Chat Builder</h1>
+      <div className="flex items-center justify-between">
+        <h1 className="text-3xl font-bold tracking-tight">Chat Builder</h1>
+        <button
+          onClick={handleSwitchToClassic}
+          className="rounded-md border border-border px-3 py-1.5 text-sm text-text-secondary transition-colors duration-150 hover:bg-hover hover:text-text"
+        >
+          Switch to classic form
+        </button>
+      </div>
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1fr_320px]">
         <Card className="flex flex-col gap-4">
