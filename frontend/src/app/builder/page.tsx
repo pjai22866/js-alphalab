@@ -141,7 +141,7 @@ export default function BuilderLandingPage() {
         })}
 
         <Card hoverable className="cursor-pointer text-left">
-          <button type="button" onClick={() => router.push("/builder/classic")} className="w-full text-left">
+          <button type="button" onClick={() => router.push("/builder/chat")} className="w-full text-left">
             <Wand2 size={18} className="text-text-muted" strokeWidth={1.75} />
             <div className="mt-2 text-sm font-medium">From scratch</div>
             <div className="mt-1 text-xs text-text-secondary">
