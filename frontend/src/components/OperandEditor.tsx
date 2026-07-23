@@ -7,6 +7,7 @@ interface IndicatorDef {
   label: string;
   group: string;
   hasPeriod: boolean;
+  hasMult?: boolean;
   fields: string[];
 }
 
@@ -20,7 +21,7 @@ const INDICATORS: IndicatorDef[] = [
   { value: "atr", label: "ATR", group: "Volatility", hasPeriod: true, fields: [] },
   { value: "bollinger", label: "Bollinger", group: "Volatility", hasPeriod: true, fields: ["bb_upper", "bb_lower"] },
   { value: "obv", label: "OBV", group: "Volume", hasPeriod: false, fields: [] },
-  { value: "supertrend", label: "Supertrend", group: "Trend", hasPeriod: true, fields: ["st_dir"] },
+  { value: "supertrend", label: "Supertrend", group: "Trend", hasPeriod: true, hasMult: true, fields: ["st_dir"] },
 ];
 
 const PRICE_FIELDS = ["open", "high", "low", "close", "volume"];
@@ -69,6 +70,7 @@ export default function OperandEditor({
               onChange({
                 ind,
                 period: newDef?.hasPeriod ? value.period ?? 20 : null,
+                mult: newDef?.hasMult ? value.mult ?? 3 : null,
                 field: newDef?.fields.includes(value.field ?? "") ? value.field : null,
               });
             }}
@@ -79,6 +81,14 @@ export default function OperandEditor({
               className="w-16 rounded border border-border bg-page px-2 py-1 text-xs"
               value={value.period ?? 20}
               onChange={(period) => onChange({ ...value, period })}
+            />
+          )}
+          {indicatorDef?.hasMult && (
+            <NumberField
+              step="0.1"
+              className="w-16 rounded border border-border bg-page px-2 py-1 text-xs"
+              value={value.mult ?? 3}
+              onChange={(mult) => onChange({ ...value, mult })}
             />
           )}
           {indicatorDef && indicatorDef.fields.length > 0 && (

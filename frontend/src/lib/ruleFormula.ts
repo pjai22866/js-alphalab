@@ -26,6 +26,8 @@ interface IndicatorDef {
   canonical: string;
   aliases: string[];
   hasPeriod: boolean;
+  /** A second numeric arg after period, e.g. supertrend(10, 3) -- period=10, mult=3. */
+  hasMult?: boolean;
   fields: { alias: string; backend: string }[];
 }
 
@@ -67,6 +69,7 @@ const INDICATORS: IndicatorDef[] = [
     canonical: "supertrend",
     aliases: ["supertrend", "st"],
     hasPeriod: true,
+    hasMult: true,
     fields: [{ alias: "dir", backend: "st_dir" }],
   },
 ];
@@ -231,6 +234,7 @@ function parseOperand(cur: TokenCursor): ParsedOperand {
   }
 
   let period: number | undefined;
+  let mult: number | undefined;
   let timeframeQualifier: string | null = null;
 
   if (isCall) {
@@ -245,9 +249,21 @@ function parseOperand(cur: TokenCursor): ParsedOperand {
     }
     cur.expectPunct(")");
 
+    let numbersSeen = 0;
     for (const arg of args) {
       if (arg.kind === "number") {
-        period = arg.value;
+        numbersSeen++;
+        if (numbersSeen === 1) {
+          period = arg.value;
+        } else if (numbersSeen === 2 && indicatorDef.hasMult) {
+          mult = arg.value;
+        } else {
+          throw new FormulaParseError(
+            indicatorDef.hasMult
+              ? `${indicatorDef.canonical}(...) takes a period and a multiplier, got an extra number`
+              : `${indicatorDef.canonical}(...) only takes a period, got an extra number`
+          );
+        }
       } else if (arg.kind === "word") {
         timeframeQualifier = resolveTimeframeAlias(arg.text);
       } else {
@@ -284,6 +300,7 @@ function parseOperand(cur: TokenCursor): ParsedOperand {
 
   const operand: Operand = { ind: indicatorDef.canonical };
   if (period !== undefined) operand.period = period;
+  if (mult !== undefined) operand.mult = mult;
   if (field !== undefined) operand.field = field;
 
   return { operand, timeframeQualifier };
@@ -326,6 +343,26 @@ function parseCondition(cur: TokenCursor): ParsedCondition {
   if (next?.kind === "op") {
     cur.next();
     const op = OPERATOR_TOKENS[next.text];
+
+    // Friendly Supertrend alias: `supertrend(10,3) == buy/sell` instead of
+    // writing `supertrend(10,3).dir == 1/-1` -- only valid for `==` against
+    // a supertrend operand (with or without an explicit .dir already set).
+    const peek = cur.peek();
+    if (op === "eq" && peek?.kind === "word" && (peek.text === "buy" || peek.text === "sell")) {
+      if (left.operand.ind !== "supertrend") {
+        throw new FormulaParseError(
+          `"${peek.text}" is only valid when comparing a supertrend(...) indicator, not "${stringifyOperand(left.operand, null)}"`
+        );
+      }
+      cur.next();
+      const leftOperand: Operand = { ...left.operand, field: "st_dir" };
+      const constValue = peek.text === "buy" ? 1 : -1;
+      return {
+        condition: { left: leftOperand, op, right: { const: constValue } },
+        timeframeQualifier: left.timeframeQualifier,
+      };
+    }
+
     const right = parseOperand(cur);
     const qualifier = mergeQualifiers(left.timeframeQualifier, right.timeframeQualifier);
     return {
@@ -485,6 +522,7 @@ function stringifyOperand(op: Operand, qualifier: string | null): string {
   const name = indicatorDef?.canonical ?? op.ind ?? "?";
   const args: string[] = [];
   if (op.period != null) args.push(String(op.period));
+  if (op.mult != null) args.push(String(op.mult));
   if (qualifier) args.push(qualifier === "day" ? "daily" : qualifier);
 
   const call = indicatorDef?.hasPeriod || args.length > 0 ? `${name}(${args.join(", ")})` : name;

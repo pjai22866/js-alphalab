@@ -8,6 +8,13 @@ import { Condition, RuleGroup, StrategyConfig } from "@/lib/api";
 import { useBuilderDraft } from "@/lib/builderDraft";
 import { DEFAULT_RISK } from "@/lib/presets";
 import { FormulaParseError, parseFormula } from "@/lib/ruleFormula";
+import { parseStrategySpec } from "@/lib/strategySpec";
+
+const PASTE_PLACEHOLDER = `timeframe: 1h
+exit_timeframe: 15m
+direction: long
+entry: close > ema(200, daily) and supertrend(10,3) == buy and ema(20) > ema(50) and adx(14) > 25
+exit: supertrend(10,3) == sell`;
 
 const TIMEFRAMES = ["15m", "30m", "1h", "day"];
 const DIRECTIONS: StrategyConfig["direction"][] = ["long", "short", "both"];
@@ -21,6 +28,8 @@ const ENTRY_CONDITION_CHIPS = [
 const EXIT_CONDITION_CHIPS = ["ema(20) crosses below ema(50)", "rsi(14) > 70", "close < sma(20)"];
 
 type Phase =
+  | "mode_choice"
+  | "paste"
   | "timeframe"
   | "direction"
   | "entry_condition"
@@ -73,9 +82,13 @@ function mergeCondition(
 export default function ChatBuilderTab({ onSwitchToWizard }: { onSwitchToWizard: () => void }) {
   const draft = useBuilderDraft();
   const [messages, setMessages] = useState<ChatMessage[]>([
-    { id: 0, role: "bot", text: "Let's build a strategy together. What timeframe should it trade on?" },
+    {
+      id: 0,
+      role: "bot",
+      text: "Let's build a strategy together. Want to answer step by step, or paste your whole strategy at once?",
+    },
   ]);
-  const [phase, setPhase] = useState<Phase>("timeframe");
+  const [phase, setPhase] = useState<Phase>("mode_choice");
   const [freeText, setFreeText] = useState("");
   const [conditionError, setConditionError] = useState<string | null>(null);
   const [entryCombinator, setEntryCombinator] = useState<"and" | "or" | null>(null);
@@ -119,6 +132,62 @@ export default function ChatBuilderTab({ onSwitchToWizard }: { onSwitchToWizard:
   function goTo(next: Phase, botText: string) {
     setPhase(next);
     appendBot(botText);
+  }
+
+  function submitModeChoice(choice: "steps" | "paste") {
+    if (choice === "steps") {
+      appendUser("Answer step by step");
+      goTo("timeframe", "What timeframe should it trade on?");
+      return;
+    }
+    appendUser("Paste my whole strategy");
+    goTo(
+      "paste",
+      'Paste your strategy spec below -- timeframe:, direction:, and entry: are required; exit_timeframe: and exit: are optional. See the placeholder for the exact format.'
+    );
+  }
+
+  function submitPaste(text: string) {
+    try {
+      const spec = parseStrategySpec(text);
+      draft.resetDraft();
+      draft.setTimeframe(spec.timeframe);
+      draft.setExitTimeframe(spec.exitTimeframe);
+      draft.setDirection(spec.direction);
+      draft.setEntryLong(spec.entryLong);
+      draft.setExitLong(spec.exitLong);
+      draft.setEntryShort(spec.entryShort);
+      draft.setExitShort(spec.exitShort);
+      if (spec.htf) {
+        draft.setHtfEnabled(true);
+        draft.setHtfTimeframe(spec.htf.timeframe);
+        draft.setHtfRules(spec.htf.rules);
+      }
+      // Paste resolves everything in one shot -- nothing is "pending"
+      // anymore, so mark every tracked field as answered/decided.
+      setAnswered({
+        timeframe: true,
+        direction: true,
+        stop: true,
+        targetRR: true,
+        trailing: true,
+        riskPct: true,
+        capital: true,
+        costs: true,
+        maxPositions: true,
+      });
+      setExitLongAsked(true);
+      setExitShortAsked(true);
+      setHtfAsked(true);
+      setSide("long");
+      setEntryCombinator(null);
+      setConditionError(null);
+      appendUser(text);
+      setFreeText("");
+      goTo("review", "Got it -- here's the full strategy. Ready to run it?");
+    } catch (err) {
+      setConditionError(err instanceof FormulaParseError ? err.message : String(err));
+    }
   }
 
   function submitTimeframe(value: string) {
@@ -424,6 +493,19 @@ export default function ChatBuilderTab({ onSwitchToWizard }: { onSwitchToWizard:
 
   function renderInput() {
     switch (phase) {
+      case "mode_choice":
+        return (
+          <div className="flex flex-wrap gap-2">
+            <Pill active={false} onClick={() => submitModeChoice("steps")}>
+              Answer step by step
+            </Pill>
+            <Pill active={false} onClick={() => submitModeChoice("paste")}>
+              Paste my whole strategy
+            </Pill>
+          </div>
+        );
+      case "paste":
+        return <PasteTextArea value={freeText} onChange={setFreeText} onSubmit={submitPaste} />;
       case "timeframe":
         return (
           <div className="flex flex-wrap gap-2">
@@ -608,7 +690,7 @@ export default function ChatBuilderTab({ onSwitchToWizard }: { onSwitchToWizard:
             {messages.map((m) => (
               <div
                 key={m.id}
-                className={`max-w-[80%] rounded-lg px-3 py-2 text-sm ${
+                className={`max-w-[80%] whitespace-pre-wrap rounded-lg px-3 py-2 text-sm ${
                   m.role === "bot"
                     ? "self-start bg-panel text-text-secondary"
                     : "self-end bg-accent-pill-bg text-accent-pill-text"
@@ -686,6 +768,38 @@ function FreeTextRow({
         className="rounded-md border border-border px-3 py-1.5 text-sm text-text-secondary transition-colors duration-150 hover:bg-hover hover:text-text"
       >
         Send
+      </button>
+    </div>
+  );
+}
+
+function PasteTextArea({
+  value,
+  onChange,
+  onSubmit,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  onSubmit: (v: string) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <textarea
+        className="font-data min-h-[160px] w-full rounded-md border border-border bg-page px-3 py-2 text-xs transition-colors duration-150 focus:border-border-strong focus:outline-none"
+        placeholder={PASTE_PLACEHOLDER}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && value.trim()) {
+            onSubmit(value);
+          }
+        }}
+      />
+      <button
+        onClick={() => value.trim() && onSubmit(value)}
+        className="w-fit rounded-md border border-border px-3 py-1.5 text-sm text-text-secondary transition-colors duration-150 hover:bg-hover hover:text-text"
+      >
+        Parse strategy
       </button>
     </div>
   );

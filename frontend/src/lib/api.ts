@@ -23,6 +23,7 @@ export interface StrategyConfig {
 export interface Operand {
   ind?: string | null;
   period?: number | null;
+  mult?: number | null;
   source?: string | null;
   field?: string | null;
   price?: string | null;

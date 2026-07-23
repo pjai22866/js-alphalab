@@ -27,6 +27,8 @@ def resolve_operand(df: pd.DataFrame, operand: Operand, indicator_cache: dict) -
     params = {}
     if operand.period is not None:
         params["period"] = operand.period
+    if operand.mult is not None:
+        params["mult"] = operand.mult
     if operand.source is not None:
         params["source"] = operand.source
 

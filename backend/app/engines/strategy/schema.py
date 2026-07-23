@@ -32,6 +32,7 @@ def is_finer_or_equal(candidate: str, reference: str) -> bool:
 class Operand(BaseModel):
     ind: str | None = None
     period: int | None = None
+    mult: float | None = None
     source: str | None = None
     field: str | None = None
     price: PriceField | None = None
