@@ -50,39 +50,57 @@ export default function ResultsPage() {
   const [strategy, setStrategy] = useState<StrategyOut | null>(null);
   const [equityPoints, setEquityPoints] = useState<EquityPointOut[]>([]);
   const [tab, setTab] = useState<Tab>("Overview");
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [pollError, setPollError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
     let cancelled = false;
 
     async function load() {
-      const r = await api.getRun(runId);
-      if (cancelled) return;
-      setRun(r);
-      const s = await api.getStrategy(r.strategy_id);
-      if (cancelled) return;
-      setStrategy(s);
+      try {
+        const r = await api.getRun(runId);
+        if (cancelled) return;
+        setRun(r);
+        setLoadError(null);
+        const s = await api.getStrategy(r.strategy_id);
+        if (cancelled) return;
+        setStrategy(s);
 
-      if (r.status === "completed") {
-        const points = await api.getRunEquityPoints(runId);
-        if (!cancelled) setEquityPoints(points);
-      }
+        if (r.status === "completed") {
+          const points = await api.getRunEquityPoints(runId);
+          if (!cancelled) setEquityPoints(points);
+        }
 
-      if (r.status === "pending" || r.status === "running") {
-        pollRef.current = setInterval(async () => {
-          const status = await api.getRunStatus(runId);
-          if (status.status !== "pending" && status.status !== "running") {
-            const full = await api.getRun(runId);
-            setRun(full);
-            if (full.status === "completed") {
-              const points = await api.getRunEquityPoints(runId);
-              setEquityPoints(points);
+        if (r.status === "pending" || r.status === "running") {
+          pollRef.current = setInterval(async () => {
+            try {
+              const status = await api.getRunStatus(runId);
+              setPollError(null);
+              if (status.status !== "pending" && status.status !== "running") {
+                const full = await api.getRun(runId);
+                setRun(full);
+                if (full.status === "completed") {
+                  const points = await api.getRunEquityPoints(runId);
+                  setEquityPoints(points);
+                }
+                if (pollRef.current) clearInterval(pollRef.current);
+              } else {
+                setRun((prev) =>
+                  prev ? { ...prev, progress_pct: status.progress_pct, status: status.status } : prev
+                );
+              }
+            } catch (err) {
+              // Transient failure (e.g. the dev backend hot-reloading) -- skip
+              // this tick and let the interval retry on the next one instead
+              // of crashing the page with an unhandled rejection.
+              setPollError(err instanceof Error ? err.message : String(err));
             }
-            if (pollRef.current) clearInterval(pollRef.current);
-          } else {
-            setRun((prev) => (prev ? { ...prev, progress_pct: status.progress_pct, status: status.status } : prev));
-          }
-        }, 3000);
+          }, 3000);
+        }
+      } catch (err) {
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : String(err));
       }
     }
 
@@ -91,7 +109,7 @@ export default function ResultsPage() {
       cancelled = true;
       if (pollRef.current) clearInterval(pollRef.current);
     };
-  }, [runId]);
+  }, [runId, retryKey]);
 
   function handleCloneAndEdit() {
     if (!run) return;
@@ -109,6 +127,20 @@ export default function ResultsPage() {
     a.download = `run-${run.id}.json`;
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  if (!run && loadError) {
+    return (
+      <Card className="flex flex-col items-start gap-3">
+        <div className="text-sm text-loss">Couldn&apos;t load this run: {loadError}</div>
+        <button
+          onClick={() => setRetryKey((k) => k + 1)}
+          className="rounded-md border border-border px-3 py-1.5 text-sm text-text-secondary hover:text-text"
+        >
+          Retry
+        </button>
+      </Card>
+    );
   }
 
   if (!run) return <div className="text-text-secondary">Loading...</div>;
@@ -158,6 +190,12 @@ export default function ResultsPage() {
           </button>
         ))}
       </div>
+
+      {pollError && (run.status === "pending" || run.status === "running") && (
+        <div className="rounded-lg border border-warning/30 bg-warning/10 p-3 text-sm text-warning">
+          Having trouble reaching the server -- retrying...
+        </div>
+      )}
 
       {run.status !== "completed" && tab !== "Config" && (
         <Card>
