@@ -92,15 +92,25 @@ def _precompute(
 
         if stop_cfg.type == "atr":
             ctx.atr_stop_series = get_indicator("atr")(df, period=stop_cfg.period)[f"atr_{stop_cfg.period}"]
+            # A signal firing before the stop's own indicator has warmed up
+            # would compute a NaN stop at fill time and crash position
+            # sizing -- suppress it here, same warmup-skip principle as
+            # rule-referenced indicators, just applied to the risk config's
+            # own indicator instead.
+            stop_undefined = ctx.atr_stop_series.isna()
+            ctx.entry_long = ctx.entry_long & ~stop_undefined
+            ctx.entry_short = ctx.entry_short & ~stop_undefined
         elif stop_cfg.type == "swing":
             if config.direction in ("long", "both"):
                 ctx.swing_stop_long_series = swing_stop_series(
                     df, n=stop_cfg.period, buffer_pct=stop_cfg.buffer_pct, direction="long"
                 )
+                ctx.entry_long = ctx.entry_long & ~ctx.swing_stop_long_series.isna()
             if config.direction in ("short", "both"):
                 ctx.swing_stop_short_series = swing_stop_series(
                     df, n=stop_cfg.period, buffer_pct=stop_cfg.buffer_pct, direction="short"
                 )
+                ctx.entry_short = ctx.entry_short & ~ctx.swing_stop_short_series.isna()
 
         if trailing_cfg.enabled:
             ctx.trailing_atr_series = get_indicator("atr")(df, period=trailing_cfg.period)[
