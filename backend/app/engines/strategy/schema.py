@@ -2,6 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.db.models import TIMEFRAMES
 from app.engines.risk.schema import RiskConfig
 
 Operator = Literal[
@@ -9,6 +10,23 @@ Operator = Literal[
 ]
 PriceField = Literal["open", "high", "low", "close", "volume"]
 Direction = Literal["long", "short", "both"]
+
+# Ascending granularity: index 0 is finest. Shared by any cross-field check
+# comparing two timeframes (exit_timeframe vs timeframe today; htf_filter
+# could adopt the same comparator later).
+TIMEFRAME_RANK = {tf: i for i, tf in enumerate(TIMEFRAMES)}
+
+
+def is_finer_or_equal(candidate: str, reference: str) -> bool:
+    """True if `candidate` is the same granularity as or finer than `reference`.
+
+    Raises ValueError (not KeyError) if either value isn't a recognized
+    timeframe, so callers can surface it as a normal validation error.
+    """
+    for tf in (candidate, reference):
+        if tf not in TIMEFRAME_RANK:
+            raise ValueError(f"unknown timeframe '{tf}' -- must be one of {TIMEFRAMES}")
+    return TIMEFRAME_RANK[candidate] <= TIMEFRAME_RANK[reference]
 
 
 class Operand(BaseModel):
@@ -78,6 +96,7 @@ class StrategyConfig(BaseModel):
     version: int = 1
     universe: str = "nifty500"
     timeframe: str
+    exit_timeframe: str | None = None
     date_range: DateRange
     direction: Direction
     entry_long: RuleGroup | None = None
@@ -98,6 +117,18 @@ class StrategyConfig(BaseModel):
             )
         if self.htf_filter.enabled and self.htf_filter.timeframe == self.timeframe:
             raise ValueError("htf_filter.timeframe must differ from the base timeframe")
+        return self
+
+    @model_validator(mode="after")
+    def check_exit_timeframe_granularity(self):
+        if self.exit_timeframe is None or self.exit_timeframe == self.timeframe:
+            return self
+        if not is_finer_or_equal(self.exit_timeframe, self.timeframe):
+            raise ValueError(
+                f"exit_timeframe ('{self.exit_timeframe}') must be equal to or "
+                f"finer-grained than timeframe ('{self.timeframe}') -- "
+                f"e.g. entry on '1h' with exit on '15m' is valid, the reverse is not"
+            )
         return self
 
 

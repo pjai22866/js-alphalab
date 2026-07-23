@@ -88,12 +88,24 @@ def evaluate_htf_filter(df: pd.DataFrame, htf_df: pd.DataFrame, htf_filter: HTFF
 
 
 def generate_signals(
-    df: pd.DataFrame, config: StrategyConfig, htf_df: pd.DataFrame | None = None
+    df: pd.DataFrame,
+    config: StrategyConfig,
+    htf_df: pd.DataFrame | None = None,
+    exit_df: pd.DataFrame | None = None,
 ) -> dict:
+    """`exit_df` is the (optional, finer-or-equal) exit_timeframe frame. When
+    provided, exit_long/exit_short are evaluated against their own EvalContext
+    over exit_df instead of the base df -- a separate frame with its own
+    indicator values and its own warmup/NaN mask, since it's a different
+    timeframe with a different index. When exit_df is None (the default,
+    exit_timeframe unset or equal to timeframe), exit rules evaluate exactly
+    as before: same context, same df, same mask as entry rules.
+    """
     context = EvalContext(df)
     htf_gate = evaluate_htf_filter(df, htf_df, config.htf_filter) if htf_df is not None else pd.Series(
         True, index=df.index
     )
+    exit_context = EvalContext(exit_df) if exit_df is not None else context
 
     result: dict = {}
 
@@ -103,8 +115,8 @@ def generate_signals(
         result["entry_long"] = signal.where(~context.nan_mask, False)
 
     if config.exit_long is not None:
-        signal = evaluate_rule_group(context, config.exit_long)
-        result["exit_long"] = signal.where(~context.nan_mask, False)
+        signal = evaluate_rule_group(exit_context, config.exit_long)
+        result["exit_long"] = signal.where(~exit_context.nan_mask, False)
 
     if config.entry_short is not None:
         raw = evaluate_rule_group(context, config.entry_short)
@@ -112,8 +124,8 @@ def generate_signals(
         result["entry_short"] = signal.where(~context.nan_mask, False)
 
     if config.exit_short is not None:
-        signal = evaluate_rule_group(context, config.exit_short)
-        result["exit_short"] = signal.where(~context.nan_mask, False)
+        signal = evaluate_rule_group(exit_context, config.exit_short)
+        result["exit_short"] = signal.where(~exit_context.nan_mask, False)
 
     result["warmup_skipped"] = int(context.nan_mask.sum())
     return result

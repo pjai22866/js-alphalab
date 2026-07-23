@@ -133,3 +133,75 @@ def test_htf_filter_requires_different_timeframe():
                 },
             }
         )
+
+
+def test_exit_timeframe_defaults_to_none():
+    config = validate_config(
+        {
+            **BASE,
+            "direction": "long",
+            "entry_long": {
+                "all": [{"left": {"price": "close"}, "op": "gt", "right": {"const": 0}}]
+            },
+        }
+    )
+    assert config.exit_timeframe is None
+
+
+def test_exit_timeframe_same_as_base_is_valid():
+    config = validate_config(
+        {
+            **BASE,
+            "exit_timeframe": "day",
+            "direction": "long",
+            "entry_long": {
+                "all": [{"left": {"price": "close"}, "op": "gt", "right": {"const": 0}}]
+            },
+        }
+    )
+    assert config.exit_timeframe == "day"
+
+
+def test_exit_timeframe_finer_than_base_is_valid():
+    config = validate_config(
+        {
+            **BASE,
+            "timeframe": "1h",
+            "exit_timeframe": "15m",
+            "direction": "long",
+            "entry_long": {
+                "all": [{"left": {"price": "close"}, "op": "gt", "right": {"const": 0}}]
+            },
+        }
+    )
+    assert config.exit_timeframe == "15m"
+
+
+def test_exit_timeframe_coarser_than_base_is_rejected():
+    with pytest.raises(ValidationError, match="finer-grained"):
+        validate_config(
+            {
+                **BASE,
+                "timeframe": "15m",
+                "exit_timeframe": "1h",
+                "direction": "long",
+                "entry_long": {
+                    "all": [{"left": {"price": "close"}, "op": "gt", "right": {"const": 0}}]
+                },
+            }
+        )
+
+
+def test_exit_timeframe_rejects_unknown_value():
+    with pytest.raises(ValidationError, match="unknown timeframe"):
+        validate_config(
+            {
+                **BASE,
+                "timeframe": "day",
+                "exit_timeframe": "5m",
+                "direction": "long",
+                "entry_long": {
+                    "all": [{"left": {"price": "close"}, "op": "gt", "right": {"const": 0}}]
+                },
+            }
+        )

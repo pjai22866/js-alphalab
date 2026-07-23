@@ -4,6 +4,15 @@ export class FormulaParseError extends Error {}
 
 const TIMEFRAMES = ["15m", "30m", "1h", "day"];
 
+const TIMEFRAME_RANK: Record<string, number> = Object.fromEntries(
+  TIMEFRAMES.map((tf, i) => [tf, i])
+);
+
+/** True if `candidate` is the same granularity as or finer than `reference`. */
+export function isFinerOrEqual(candidate: string, reference: string): boolean {
+  return TIMEFRAME_RANK[candidate] <= TIMEFRAME_RANK[reference];
+}
+
 const TIMEFRAME_ALIASES: Record<string, string> = {
   "15m": "15m",
   "30m": "30m",
@@ -355,11 +364,31 @@ function splitOnWord(tokens: Token[], word: string): Token[][] {
 export interface ParsedFormula {
   group: RuleGroup;
   htf: { timeframe: string; rules: RuleGroup } | null;
+  /** Set only when qualifierMode is "exit_tf" and the formula carried an
+   * inline qualifier -- the exit rule as a whole should evaluate on this
+   * (finer-or-equal) timeframe instead of the base one. */
+  exitTimeframe: string | null;
 }
 
-export function parseFormula(text: string, baseTimeframe: string, allowHtf: boolean): ParsedFormula {
+/**
+ * How an inline timeframe qualifier (e.g. "ema(200, daily)") is interpreted
+ * at this call site:
+ * - "htf": qualified clauses are split out into a higher-timeframe gate
+ *   (entry conditions) -- the existing, original behavior.
+ * - "exit_tf": a qualified clause sets the whole exit rule's evaluation
+ *   timeframe (exit conditions) -- conditions stay together in one group.
+ * - "none": qualifiers aren't meaningful here at all (e.g. inside an HTF
+ *   gate's own condition) and are rejected.
+ */
+export type QualifierMode = "htf" | "exit_tf" | "none";
+
+export function parseFormula(
+  text: string,
+  baseTimeframe: string,
+  qualifierMode: QualifierMode
+): ParsedFormula {
   const trimmed = text.trim();
-  if (!trimmed) return { group: { all: [] }, htf: null };
+  if (!trimmed) return { group: { all: [] }, htf: null, exitTimeframe: null };
 
   const tokens = tokenize(trimmed);
   const andGroups = splitOnWord(tokens, "and");
@@ -382,6 +411,7 @@ export function parseFormula(text: string, baseTimeframe: string, allowHtf: bool
   const baseItems: (Condition | { any: Condition[] })[] = [];
   const htfItems: Condition[] = [];
   let htfTimeframe: string | null = null;
+  let exitTimeframe: string | null = null;
 
   for (const clause of clauses) {
     const items = Array.isArray(clause) ? clause : [clause];
@@ -390,35 +420,60 @@ export function parseFormula(text: string, baseTimeframe: string, allowHtf: bool
       throw new FormulaParseError("An OR group can't mix conditions from different timeframes");
     }
     const qualifier = items[0].timeframeQualifier;
-    const isHtf = qualifier != null && qualifier !== baseTimeframe;
+    const isQualified = qualifier != null && qualifier !== baseTimeframe;
 
-    if (isHtf && !allowHtf) {
-      throw new FormulaParseError(
-        `Timeframe-qualified conditions (e.g. ", ${qualifier}") are only supported in entry rules, not here`
-      );
-    }
-
-    if (isHtf) {
-      if (htfTimeframe && htfTimeframe !== qualifier) {
+    if (qualifierMode === "none") {
+      if (isQualified) {
         throw new FormulaParseError(
-          `A formula can only reference one higher timeframe at a time (found both "${htfTimeframe}" and "${qualifier}")`
+          `Timeframe-qualified conditions (e.g. ", ${qualifier}") aren't supported here`
         );
       }
-      htfTimeframe = qualifier;
-      if (items.length > 1) {
-        throw new FormulaParseError("An OR group can't be routed into the HTF filter -- use a single condition");
-      }
-      htfItems.push(items[0].condition);
-    } else if (Array.isArray(clause)) {
-      baseItems.push({ any: items.map((i) => i.condition) });
-    } else {
-      baseItems.push(clause.condition);
+      baseItems.push(Array.isArray(clause) ? { any: items.map((i) => i.condition) } : clause.condition);
+      continue;
     }
+
+    if (qualifierMode === "htf") {
+      if (isQualified) {
+        if (htfTimeframe && htfTimeframe !== qualifier) {
+          throw new FormulaParseError(
+            `A formula can only reference one higher timeframe at a time (found both "${htfTimeframe}" and "${qualifier}")`
+          );
+        }
+        htfTimeframe = qualifier;
+        if (items.length > 1) {
+          throw new FormulaParseError("An OR group can't be routed into the HTF filter -- use a single condition");
+        }
+        htfItems.push(items[0].condition);
+        continue;
+      }
+      baseItems.push(Array.isArray(clause) ? { any: items.map((i) => i.condition) } : clause.condition);
+      continue;
+    }
+
+    // qualifierMode === "exit_tf": the qualifier (if any) sets the exit
+    // rule's own timeframe as a whole -- every condition stays in one group,
+    // none are split out into a separate structure.
+    if (isQualified) {
+      if (exitTimeframe && exitTimeframe !== qualifier) {
+        throw new FormulaParseError(
+          `An exit rule can only reference one exit timeframe at a time (found both "${exitTimeframe}" and "${qualifier}")`
+        );
+      }
+      if (!isFinerOrEqual(qualifier, baseTimeframe)) {
+        throw new FormulaParseError(
+          `Exit timeframe "${qualifier}" must be equal to or finer-grained than "${baseTimeframe}" -- ` +
+            `e.g. entry on "1h" with exit on "15m" is valid, the reverse is not`
+        );
+      }
+      exitTimeframe = qualifier;
+    }
+    baseItems.push(Array.isArray(clause) ? { any: items.map((i) => i.condition) } : clause.condition);
   }
 
   return {
     group: { all: baseItems },
     htf: htfTimeframe ? { timeframe: htfTimeframe, rules: { all: htfItems } } : null,
+    exitTimeframe,
   };
 }
 

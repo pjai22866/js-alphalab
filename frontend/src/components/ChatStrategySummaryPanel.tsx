@@ -4,6 +4,7 @@ import Card from "./Card";
 
 export interface ChatSummaryState {
   timeframe?: string;
+  exitTimeframe?: string | null;
   direction?: "long" | "short" | "both";
   entryLong?: RuleGroup;
   exitLong?: RuleGroup | "skipped";
@@ -70,6 +71,9 @@ export default function ChatStrategySummaryPanel({ state }: { state: ChatSummary
       <div className="text-sm font-semibold text-text">Strategy so far</div>
 
       <Row label="Timeframe">{state.timeframe ?? <Pending />}</Row>
+      {state.exitTimeframe && (
+        <Row label="Exit timeframe">{state.exitTimeframe}</Row>
+      )}
       <Row label="Direction">{state.direction ?? <Pending />}</Row>
 
       {showLong && (

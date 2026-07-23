@@ -158,7 +158,7 @@ export default function ChatBuilderTab({ onSwitchToWizard }: { onSwitchToWizard:
 
   function submitEntryCondition(text: string) {
     try {
-      const parsed = parseFormula(text, draft.timeframe, side === "long");
+      const parsed = parseFormula(text, draft.timeframe, side === "long" ? "htf" : "none");
       if (parsed.group.all.length === 0) throw new FormulaParseError("Enter at least one condition.");
       const setEntry = side === "long" ? draft.setEntryLong : draft.setEntryShort;
       setEntry((prev) => mergeCondition(prev, parsed.group, entryCombinator));
@@ -210,15 +210,19 @@ export default function ChatBuilderTab({ onSwitchToWizard }: { onSwitchToWizard:
       return;
     }
     appendUser("Add exit condition");
-    goTo("exit_condition", "What's the exit condition?");
+    goTo(
+      "exit_condition",
+      'What\'s the exit condition? Add a timeframe inside the indicator, e.g. "rsi(14, 15m) > 70", to evaluate the exit on a finer timeframe than entries.'
+    );
   }
 
   function submitExitCondition(text: string) {
     try {
-      const parsed = parseFormula(text, draft.timeframe, false);
+      const parsed = parseFormula(text, draft.timeframe, "exit_tf");
       if (parsed.group.all.length === 0) throw new FormulaParseError("Enter at least one condition.");
       const setExit = side === "long" ? draft.setExitLong : draft.setExitShort;
       setExit((prev) => mergeCondition(prev, parsed.group, entryCombinator));
+      if (parsed.exitTimeframe) draft.setExitTimeframe(parsed.exitTimeframe);
       (side === "long" ? setExitLongAsked : setExitShortAsked)(true);
       setConditionError(null);
       setEntryCombinator(null);
@@ -267,7 +271,7 @@ export default function ChatBuilderTab({ onSwitchToWizard }: { onSwitchToWizard:
 
   function submitHtfCondition(text: string) {
     try {
-      const parsed = parseFormula(text, htfTimeframeDraft ?? "day", false);
+      const parsed = parseFormula(text, htfTimeframeDraft ?? "day", "none");
       if (parsed.group.all.length === 0) throw new FormulaParseError("Enter at least one condition.");
       draft.setHtfEnabled(true);
       draft.setHtfTimeframe(htfTimeframeDraft!);
@@ -623,6 +627,7 @@ export default function ChatBuilderTab({ onSwitchToWizard }: { onSwitchToWizard:
         <ChatStrategySummaryPanel
           state={{
             timeframe: answered.timeframe ? draft.timeframe : undefined,
+            exitTimeframe: draft.exitTimeframe,
             direction: answered.direction ? draft.direction : undefined,
             entryLong: draft.entryLong.all.length > 0 ? draft.entryLong : undefined,
             exitLong: !exitLongAsked ? undefined : draft.exitLong.all.length > 0 ? draft.exitLong : "skipped",

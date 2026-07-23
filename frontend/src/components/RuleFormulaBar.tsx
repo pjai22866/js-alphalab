@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { RuleGroup } from "@/lib/api";
-import { FormulaParseError, parseFormula, ParsedFormula, stringifyRuleGroup } from "@/lib/ruleFormula";
+import { FormulaParseError, parseFormula, ParsedFormula, QualifierMode, stringifyRuleGroup } from "@/lib/ruleFormula";
 
 export interface RuleFormulaBarProps {
   group: RuleGroup;
   htf?: { timeframe: string; rules: RuleGroup } | null;
   onParsed: (result: ParsedFormula) => void;
   baseTimeframe: string;
-  allowHtf?: boolean;
+  qualifierMode?: QualifierMode;
   placeholder?: string;
 }
 
@@ -18,7 +18,7 @@ export default function RuleFormulaBar({
   htf,
   onParsed,
   baseTimeframe,
-  allowHtf = false,
+  qualifierMode = "none",
   placeholder,
 }: RuleFormulaBarProps) {
   const [text, setText] = useState(() => stringifyRuleGroup(group, htf));
@@ -37,7 +37,7 @@ export default function RuleFormulaBar({
 
   function tryParse(value: string) {
     try {
-      const parsed = parseFormula(value, baseTimeframe, allowHtf);
+      const parsed = parseFormula(value, baseTimeframe, qualifierMode);
       setError(null);
       onParsed(parsed);
     } catch (err) {

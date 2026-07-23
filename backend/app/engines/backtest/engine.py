@@ -33,6 +33,11 @@ class SymbolContext:
     swing_stop_long_series: pd.Series | None = None
     swing_stop_short_series: pd.Series | None = None
     trailing_atr_series: pd.Series | None = None
+    # Present only when this run's exit_timeframe is set and differs from the
+    # base timeframe. exit_long/exit_short above are indexed against exit_df
+    # in that case, against df otherwise -- see _precompute.
+    exit_df: pd.DataFrame | None = None
+    exit_ts_to_idx: dict | None = None
 
 
 @dataclass
@@ -51,6 +56,7 @@ def _precompute(
     symbol_data: dict[str, pd.DataFrame],
     config: StrategyConfig,
     htf_data: dict[str, pd.DataFrame] | None,
+    exit_data: dict[str, pd.DataFrame] | None = None,
 ) -> dict[str, SymbolContext]:
     contexts: dict[str, SymbolContext] = {}
     stop_cfg = config.risk.stop
@@ -59,16 +65,29 @@ def _precompute(
     for symbol, raw_df in symbol_data.items():
         df = raw_df.sort_values("ts").reset_index(drop=True)
         htf_df = htf_data.get(symbol) if htf_data else None
-        signals = generate_signals(df, config, htf_df)
+
+        exit_df = None
+        if exit_data is not None:
+            raw_exit_df = exit_data.get(symbol)
+            if raw_exit_df is not None and not raw_exit_df.empty:
+                exit_df = raw_exit_df.sort_values("ts").reset_index(drop=True)
+            # else: no exit-timeframe data for this symbol -- fall back to
+            # evaluating its exit rules on the base timeframe rather than
+            # failing the whole run over one symbol's missing finer data.
+
+        signals = generate_signals(df, config, htf_df, exit_df)
+        exit_index = exit_df.index if exit_df is not None else df.index
 
         ctx = SymbolContext(
             df=df,
             ts_to_idx={ts: i for i, ts in enumerate(df["ts"])},
             entry_long=signals.get("entry_long", _empty_bool_series(df.index)),
-            exit_long=signals.get("exit_long", _empty_bool_series(df.index)),
+            exit_long=signals.get("exit_long", _empty_bool_series(exit_index)),
             entry_short=signals.get("entry_short", _empty_bool_series(df.index)),
-            exit_short=signals.get("exit_short", _empty_bool_series(df.index)),
+            exit_short=signals.get("exit_short", _empty_bool_series(exit_index)),
             avg_turnover=compute_avg_turnover(df),
+            exit_df=exit_df,
+            exit_ts_to_idx={ts: i for i, ts in enumerate(exit_df["ts"])} if exit_df is not None else None,
         )
 
         if stop_cfg.type == "atr":
@@ -94,10 +113,23 @@ def _precompute(
 
 
 def _build_master_clock(contexts: dict[str, SymbolContext]) -> list:
+    """The clock runs at the finest timeframe involved: a symbol with its own
+    (finer) exit_df contributes its exit-tf timestamps; otherwise its base-tf
+    timestamps, exactly as before exit_timeframe existed."""
     all_ts = set()
     for ctx in contexts.values():
-        all_ts.update(ctx.df["ts"].tolist())
+        finest_df = ctx.exit_df if ctx.exit_df is not None else ctx.df
+        all_ts.update(finest_df["ts"].tolist())
     return sorted(all_ts)
+
+
+def _base_row_asof(ctx: SymbolContext, ts) -> int:
+    """The base-timeframe row index of the base bar containing/preceding
+    `ts`. Used to keep exit_bar_index in base-timeframe units even when a
+    trade closed on a finer exit_timeframe tick, so bar-based analytics
+    (avg hold in bars) stay comparable to entry_bar_index's units."""
+    idx = int(ctx.df["ts"].searchsorted(ts, side="right")) - 1
+    return max(idx, 0)
 
 
 def _compute_entry_stop(
@@ -179,12 +211,13 @@ def run_backtest(
     symbol_data: dict[str, pd.DataFrame],
     config: StrategyConfig,
     htf_data: dict[str, pd.DataFrame] | None = None,
+    exit_data: dict[str, pd.DataFrame] | None = None,
     on_progress: Callable[[int], None] | None = None,
 ) -> BacktestResult:
     if config.risk is None:
         raise ValueError("risk config is required to run a backtest")
 
-    contexts = _precompute(symbol_data, config, htf_data)
+    contexts = _precompute(symbol_data, config, htf_data, exit_data)
     master_clock = _build_master_clock(contexts)
     n_bars = len(master_clock)
 
@@ -202,33 +235,55 @@ def run_backtest(
 
     for clock_i, ts in enumerate(master_clock):
         active_symbols = {}
+        exit_active_symbols = {}
         for symbol, ctx in contexts.items():
             row_idx = ctx.ts_to_idx.get(ts)
             if row_idx is not None:
                 active_symbols[symbol] = row_idx
+            if ctx.exit_df is not None:
+                exit_row_idx = ctx.exit_ts_to_idx.get(ts)
+                if exit_row_idx is not None:
+                    exit_active_symbols[symbol] = exit_row_idx
+            elif row_idx is not None:
+                exit_active_symbols[symbol] = row_idx
 
-        # --- exit-rule exits queued from previous bar's close fill at THIS bar's open first
-        # (freeing slots before new entries are considered) ---
+        # --- exit-rule exits queued from a previous tick's close fill at THIS
+        # tick's open (exit-timeframe tick when set, else same as base) ---
+        # freeing slots before new entries are considered.
+        still_pending_exits = []
         for symbol in pending_exits:
-            if symbol not in active_symbols or not portfolio.has_position(symbol):
+            if not portfolio.has_position(symbol):
+                continue  # closed some other way (e.g. SL/TP) before this fired -- drop it
+            if symbol not in exit_active_symbols:
+                # Not yet at one of this symbol's own ticks (a sub-base-tf tick
+                # that belongs to a different symbol's finer/base frame) --
+                # keep waiting rather than silently losing the fill.
+                still_pending_exits.append(symbol)
                 continue
             ctx = contexts[symbol]
-            row_idx = active_symbols[symbol]
-            bar = ctx.df.iloc[row_idx]
+            price_df = ctx.exit_df if ctx.exit_df is not None else ctx.df
+            row_idx = exit_active_symbols[symbol]
+            bar = price_df.iloc[row_idx]
             position = portfolio.positions[symbol]
             raw_price = bar["open"]
             fill_price = apply_slippage(raw_price, position.direction, "exit", config.risk.slippage_pct)
             exit_slippage_cost = abs(fill_price - raw_price) * position.qty
+            base_row_idx = _base_row_asof(ctx, ts)
             _close_trade(
                 portfolio, ledger, position, entry_commissions.pop(symbol, 0.0),
                 entry_slippage_costs.pop(symbol, 0.0), exit_slippage_cost,
-                ts, fill_price, "exit_rule", False, row_idx, config,
+                ts, fill_price, "exit_rule", False, base_row_idx, config,
             )
-            last_exit_row_idx[symbol] = row_idx
-        pending_exits = []
+            last_exit_row_idx[symbol] = base_row_idx
+        pending_exits = still_pending_exits
 
         # --- fill queued entries at open: slot check + D036 turnover ranking ---
+        # Entries always fill on base-timeframe ticks only. A symbol not yet at
+        # one of its own base ticks (a sub-base-tf tick belonging to another
+        # symbol's finer frame) simply hasn't arrived at its next open yet --
+        # keep it queued rather than losing it.
         entries_to_fill = [(s, d) for (s, d) in pending_entries if s in active_symbols]
+        pending_entries = [(s, d) for (s, d) in pending_entries if s not in active_symbols]
         available_slots = config.risk.max_open_positions - portfolio.open_count()
 
         if len(entries_to_fill) > available_slots:
@@ -290,7 +345,8 @@ def run_backtest(
             cash_delta = -(qty * fill_price + commission) if direction == "long" else (qty * fill_price - commission)
             portfolio.open_position(position, cash_delta)
 
-        pending_entries = []
+        # (pending_entries already holds only the not-yet-at-a-base-tick
+        # leftovers, set before this block ran -- to_fill/skipped are resolved.)
 
         # --- intrabar SL/TP check for every currently open position ---
         for symbol in list(portfolio.positions.keys()):
@@ -317,7 +373,7 @@ def run_backtest(
                 )
                 last_exit_row_idx[symbol] = row_idx
 
-        # --- on close: update trailing stops; evaluate exit rules -> queue for next bar open ---
+        # --- on close (base-timeframe ticks only): update trailing stops ---
         for symbol in list(portfolio.positions.keys()):
             if symbol not in active_symbols:
                 continue
@@ -336,6 +392,15 @@ def run_backtest(
                         config.risk.trailing.activate_after_1r, initial_risk,
                     )
                     position.current_stop = position.trailing_state.current_stop
+
+        # --- on close (exit-timeframe ticks -- same as base when unset):
+        # evaluate exit rules -> queue for the very next clock tick's open ---
+        for symbol in list(portfolio.positions.keys()):
+            if symbol not in exit_active_symbols:
+                continue
+            ctx = contexts[symbol]
+            row_idx = exit_active_symbols[symbol]
+            position = portfolio.positions[symbol]
 
             exit_signal_series = ctx.exit_long if position.direction == "long" else ctx.exit_short
             if bool(exit_signal_series.iloc[row_idx]):

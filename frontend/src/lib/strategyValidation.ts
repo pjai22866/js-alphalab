@@ -1,4 +1,5 @@
 import { RuleGroup, StrategyConfig } from "@/lib/api";
+import { isFinerOrEqual } from "@/lib/ruleFormula";
 
 export interface ValidationInput {
   direction: StrategyConfig["direction"];
@@ -7,6 +8,7 @@ export interface ValidationInput {
   entryShort: RuleGroup;
   htfEnabled: boolean;
   htfTimeframe: string;
+  exitTimeframe: string | null;
 }
 
 /**
@@ -25,6 +27,13 @@ export function validateStrategyDraft(input: ValidationInput): Record<string, st
   }
   if (input.htfEnabled && input.htfTimeframe === input.timeframe) {
     errors["htf_filter.timeframe"] = "HTF filter timeframe must differ from the base timeframe.";
+  }
+  if (
+    input.exitTimeframe &&
+    input.exitTimeframe !== input.timeframe &&
+    !isFinerOrEqual(input.exitTimeframe, input.timeframe)
+  ) {
+    errors.exit_timeframe = `Exit timeframe (${input.exitTimeframe}) must be equal to or finer-grained than timeframe (${input.timeframe}).`;
   }
 
   return errors;

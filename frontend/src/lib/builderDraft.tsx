@@ -22,6 +22,9 @@ export interface BuilderDraft {
   setName: (v: string) => void;
   timeframe: string;
   setTimeframe: (v: string) => void;
+  /** null = same as timeframe (the default). */
+  exitTimeframe: string | null;
+  setExitTimeframe: (v: string | null) => void;
   dateFrom: string;
   setDateFrom: (v: string) => void;
   dateTo: string;
@@ -105,6 +108,7 @@ function mapApiPathToLocalKey(path: string): string | null {
   if (path.startsWith("htf_filter")) return "htf_filter.timeframe";
   if (path.startsWith("entry_long")) return "entry_long";
   if (path.startsWith("entry_short")) return "entry_short";
+  if (path.startsWith("exit_timeframe")) return "exit_timeframe";
   return null;
 }
 
@@ -112,6 +116,7 @@ export function BuilderDraftProvider({ children }: { children: React.ReactNode }
   const router = useRouter();
   const [name, setName] = useState("New strategy");
   const [timeframe, setTimeframe] = useState("day");
+  const [exitTimeframe, setExitTimeframe] = useState<string | null>(null);
   const [dateFrom, setDateFrom] = useState("2024-01-01");
   const [dateTo, setDateTo] = useState("2026-07-01");
   const [direction, setDirection] = useState<StrategyConfig["direction"]>("long");
@@ -156,6 +161,7 @@ export function BuilderDraftProvider({ children }: { children: React.ReactNode }
   function loadConfig(config: StrategyConfig) {
     setName(config.name);
     setTimeframe(config.timeframe);
+    setExitTimeframe(config.exit_timeframe ?? null);
     setDateFrom(config.date_range.from);
     setDateTo(config.date_range.to);
     setDirection(config.direction);
@@ -207,6 +213,7 @@ export function BuilderDraftProvider({ children }: { children: React.ReactNode }
   function resetDraft() {
     setName("New strategy");
     setTimeframe("day");
+    setExitTimeframe(null);
     setDateFrom("2024-01-01");
     setDateTo("2026-07-01");
     setDirection("long");
@@ -262,8 +269,9 @@ export function BuilderDraftProvider({ children }: { children: React.ReactNode }
         entryShort,
         htfEnabled,
         htfTimeframe,
+        exitTimeframe,
       }),
-    [direction, timeframe, entryLong, entryShort, htfEnabled, htfTimeframe]
+    [direction, timeframe, entryLong, entryShort, htfEnabled, htfTimeframe, exitTimeframe]
   );
 
   const fieldErrors = { ...apiFieldErrors, ...draftErrors };
@@ -284,6 +292,7 @@ export function BuilderDraftProvider({ children }: { children: React.ReactNode }
       name,
       universe: universes[0]?.key ?? "nifty500",
       timeframe,
+      exit_timeframe: exitTimeframe,
       date_range: { from: dateFrom, to: dateTo },
       direction,
       entry_long: direction !== "short" ? entryLong : null,
@@ -353,6 +362,7 @@ export function BuilderDraftProvider({ children }: { children: React.ReactNode }
   const value: BuilderDraft = {
     name, setName,
     timeframe, setTimeframe,
+    exitTimeframe, setExitTimeframe,
     dateFrom, setDateFrom,
     dateTo, setDateTo,
     direction, setDirection,

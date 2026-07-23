@@ -25,6 +25,28 @@ def make_df(bars: list[dict]) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def make_intraday_df(day_bars: list[list[dict]]) -> pd.DataFrame:
+    """day_bars: list of days, each a list of {o,h,l,c,v} sub-bar dicts for
+    that day. Sub-bars within a day are spaced one hour apart starting at
+    09:15 IST -- gives full control over a finer (exit_timeframe-style) frame
+    that shares the same calendar as make_df's one-bar-per-day frame."""
+    rows = []
+    day_start = pd.Timestamp("2024-01-01", tz=IST).replace(hour=9, minute=15)
+    for day_i, bars in enumerate(day_bars):
+        for hour_i, bar in enumerate(bars):
+            rows.append(
+                {
+                    "ts": day_start + pd.Timedelta(days=day_i, hours=hour_i),
+                    "open": bar["o"],
+                    "high": bar["h"],
+                    "low": bar["l"],
+                    "close": bar["c"],
+                    "volume": bar.get("v", 1000),
+                }
+            )
+    return pd.DataFrame(rows)
+
+
 ALWAYS_TRUE_ENTRY_LONG = {
     "all": [{"left": {"price": "close"}, "op": "gt", "right": {"const": 0}}]
 }

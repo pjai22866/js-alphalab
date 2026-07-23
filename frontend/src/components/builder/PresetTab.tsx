@@ -22,6 +22,11 @@ const PRESET_ICONS: Record<string, typeof TrendingUp> = {
 const inputClass =
   "font-data rounded-md border border-border bg-page px-2 py-1 transition-colors duration-150 focus:border-border-strong focus:outline-none";
 
+function FieldError({ message }: { message?: string }) {
+  if (!message) return null;
+  return <p className="text-xs text-loss">{message}</p>;
+}
+
 export default function PresetTab({
   selectedKey,
   setSelectedKey,
@@ -54,6 +59,7 @@ export default function PresetTab({
     setPeriods(Object.fromEntries(preset.periodFields.map((f) => [f.key, f.default])));
     draft.setName(preset.title);
     draft.setTimeframe(preset.defaultTimeframe);
+    draft.setExitTimeframe(null);
     draft.setDirection("long");
     draft.setStopType(DEFAULT_RISK.stop.type as "fixed" | "atr" | "swing");
     draft.setAtrPeriod(DEFAULT_RISK.stop.period ?? 14);
@@ -106,6 +112,25 @@ export default function PresetTab({
                   {tf}
                 </Pill>
               ))}
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center gap-2 text-sm">
+                Exit timeframe
+                <Pill active={draft.exitTimeframe === null} onClick={() => draft.setExitTimeframe(null)}>
+                  same as entry
+                </Pill>
+                {TIMEFRAMES.map((tf) => (
+                  <Pill
+                    key={tf}
+                    active={draft.exitTimeframe === tf}
+                    onClick={() => draft.setExitTimeframe(tf)}
+                  >
+                    {tf}
+                  </Pill>
+                ))}
+              </div>
+              <FieldError message={draft.fieldErrors.exit_timeframe} />
             </div>
 
             <div className="flex items-center gap-3 text-sm">
@@ -195,7 +220,8 @@ export default function PresetTab({
             <div className="flex items-center gap-3">
               <button
                 onClick={draft.handleRun}
-                disabled={draft.running}
+                disabled={draft.running || draft.hasBlockingErrors}
+                title={draft.runBlockedReason}
                 className="rounded-lg bg-accent px-5 py-2 text-sm font-medium text-page transition-opacity duration-150 hover:opacity-90 disabled:opacity-50"
               >
                 {draft.running ? "Starting..." : "Run backtest"}
@@ -207,6 +233,9 @@ export default function PresetTab({
             <div className="text-sm font-semibold">Preview</div>
             <div className="text-sm text-text-secondary">
               {draft.universes[0]?.label ?? "Nifty 500"} &middot; {draft.timeframe}
+              {draft.exitTimeframe && draft.exitTimeframe !== draft.timeframe
+                ? ` (exit on ${draft.exitTimeframe})`
+                : ""}
               {" "}&middot; long
             </div>
             <div>

@@ -118,6 +118,25 @@ export default function WizardTab() {
                 );
               })()}
 
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center gap-2 text-sm">
+                  Exit timeframe
+                  <Pill active={draft.exitTimeframe === null} onClick={() => draft.setExitTimeframe(null)}>
+                    same as entry
+                  </Pill>
+                  {TIMEFRAMES.map((tf) => (
+                    <Pill
+                      key={tf}
+                      active={draft.exitTimeframe === tf}
+                      onClick={() => draft.setExitTimeframe(tf)}
+                    >
+                      {tf}
+                    </Pill>
+                  ))}
+                </div>
+                <FieldError message={draft.fieldErrors.exit_timeframe} />
+              </div>
+
               <div className="flex items-center gap-3 text-sm">
                 Date range
                 <input
@@ -380,7 +399,7 @@ export default function WizardTab() {
                       ? { timeframe: draft.htfTimeframe, rules: draft.htfRules }
                       : null
                   }
-                  allowHtf={htfAwareSide === "long"}
+                  qualifierMode={htfAwareSide === "long" ? "htf" : "none"}
                   baseTimeframe={draft.timeframe}
                   onParsed={(result) => {
                     draft.setEntryLong(result.group);
@@ -415,7 +434,7 @@ export default function WizardTab() {
                       ? { timeframe: draft.htfTimeframe, rules: draft.htfRules }
                       : null
                   }
-                  allowHtf={htfAwareSide === "short"}
+                  qualifierMode={htfAwareSide === "short" ? "htf" : "none"}
                   baseTimeframe={draft.timeframe}
                   onParsed={(result) => {
                     draft.setEntryShort(result.group);
@@ -456,7 +475,7 @@ export default function WizardTab() {
                   <div className="mb-2">
                     <RuleFormulaBar
                       group={draft.exitLong}
-                      allowHtf={false}
+                      qualifierMode="none"
                       baseTimeframe={draft.timeframe}
                       onParsed={(result) => draft.setExitLong(result.group)}
                     />
@@ -470,7 +489,7 @@ export default function WizardTab() {
                   <div className="mb-2">
                     <RuleFormulaBar
                       group={draft.exitShort}
-                      allowHtf={false}
+                      qualifierMode="none"
                       baseTimeframe={draft.timeframe}
                       onParsed={(result) => draft.setExitShort(result.group)}
                     />
@@ -488,6 +507,7 @@ export default function WizardTab() {
           <LiveSummaryPanel
             sticky={false}
             timeframe={draft.timeframe}
+            exitTimeframe={draft.exitTimeframe}
             dateFrom={draft.dateFrom}
             dateTo={draft.dateTo}
             direction={draft.direction}

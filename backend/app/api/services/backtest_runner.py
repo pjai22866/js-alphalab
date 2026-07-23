@@ -58,12 +58,17 @@ def run_backtest_job(run_id: int) -> None:
             htf_data = load_candle_data(
                 db, config.htf_filter.timeframe, config.date_range.from_, config.date_range.to
             )
+        exit_data = None
+        if config.exit_timeframe is not None and config.exit_timeframe != config.timeframe:
+            exit_data = load_candle_data(
+                db, config.exit_timeframe, config.date_range.from_, config.date_range.to
+            )
 
         def on_progress(pct: int) -> None:
             run.progress_pct = pct
             db.commit()
 
-        result = run_backtest(symbol_data, config, htf_data, on_progress=on_progress)
+        result = run_backtest(symbol_data, config, htf_data, exit_data, on_progress=on_progress)
 
         metrics = compute_all_metrics(
             result.equity_points, result.trades, config.risk.capital,

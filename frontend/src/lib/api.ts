@@ -5,6 +5,7 @@ export interface StrategyConfig {
   version?: number;
   universe?: string;
   timeframe: string;
+  exit_timeframe?: string | null;
   date_range: { from: string; to: string };
   direction: "long" | "short" | "both";
   entry_long?: RuleGroup | null;

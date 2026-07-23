@@ -4,6 +4,7 @@ import Card from "./Card";
 
 export interface LiveSummaryProps {
   timeframe: string;
+  exitTimeframe: string | null;
   dateFrom: string;
   dateTo: string;
   direction: StrategyConfig["direction"];
@@ -43,6 +44,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 export default function LiveSummaryPanel(props: LiveSummaryProps) {
   const {
     timeframe,
+    exitTimeframe,
     dateFrom,
     dateTo,
     direction,
@@ -67,7 +69,9 @@ export default function LiveSummaryPanel(props: LiveSummaryProps) {
       <div className="text-sm font-semibold text-text">Live summary</div>
 
       <Row label="Direction">
-        {direction} on {timeframe} &middot; {dateFrom} to {dateTo}
+        {direction} on {timeframe}
+        {exitTimeframe && exitTimeframe !== timeframe ? ` (exit on ${exitTimeframe})` : ""} &middot; {dateFrom} to{" "}
+        {dateTo}
       </Row>
 
       {direction !== "short" && (
