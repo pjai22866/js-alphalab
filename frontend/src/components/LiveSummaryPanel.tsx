@@ -10,9 +10,7 @@ export interface LiveSummaryProps {
   direction: StrategyConfig["direction"];
   entryLong: RuleGroup;
   entryShort: RuleGroup;
-  htfEnabled: boolean;
-  htfTimeframe: string;
-  htfRules: RuleGroup;
+  htfFilters: { timeframe: string; rules: RuleGroup }[];
   stopType: "fixed" | "atr" | "swing";
   stopPct: number;
   atrPeriod: number;
@@ -50,9 +48,7 @@ export default function LiveSummaryPanel(props: LiveSummaryProps) {
     direction,
     entryLong,
     entryShort,
-    htfEnabled,
-    htfTimeframe,
-    htfRules,
+    htfFilters,
     targetRR,
     trailingEnabled,
     riskPct,
@@ -62,7 +58,6 @@ export default function LiveSummaryPanel(props: LiveSummaryProps) {
 
   const entryLongText = stringifyRuleGroup(entryLong);
   const entryShortText = stringifyRuleGroup(entryShort);
-  const htfText = htfEnabled ? stringifyRuleGroup(htfRules) : null;
 
   return (
     <Card className={`flex flex-col gap-4 ${sticky ? "sticky top-8" : ""}`}>
@@ -81,11 +76,15 @@ export default function LiveSummaryPanel(props: LiveSummaryProps) {
         <Row label="Entry (short)">{entryShortText || "no conditions yet"}</Row>
       )}
 
-      <Row label="HTF filter">
-        {htfEnabled ? (
-          <>
-            gated by {htfTimeframe}: {htfText || "no conditions yet"}
-          </>
+      <Row label="HTF filters">
+        {htfFilters.length > 0 ? (
+          <div className="flex flex-col gap-1">
+            {htfFilters.map((hf) => (
+              <div key={hf.timeframe}>
+                gated by {hf.timeframe}: {stringifyRuleGroup(hf.rules) || "no conditions yet"}
+              </div>
+            ))}
+          </div>
         ) : (
           "off"
         )}

@@ -17,6 +17,11 @@ const EMPTY_RULE_GROUP: RuleGroup = { all: [] };
 
 export type StopType = "fixed" | "atr" | "swing";
 
+export interface HtfFilterEntry {
+  timeframe: string;
+  rules: RuleGroup;
+}
+
 export interface BuilderDraft {
   name: string;
   setName: (v: string) => void;
@@ -43,12 +48,10 @@ export interface BuilderDraft {
   exitShort: RuleGroup;
   setExitShort: (v: RuleGroup | ((prev: RuleGroup) => RuleGroup)) => void;
 
-  htfEnabled: boolean;
-  setHtfEnabled: (v: boolean) => void;
-  htfTimeframe: string;
-  setHtfTimeframe: (v: string) => void;
-  htfRules: RuleGroup;
-  setHtfRules: (v: RuleGroup | ((prev: RuleGroup) => RuleGroup)) => void;
+  /** One entry per active HTF gate; presence in this list is what makes a
+   * gate active -- there's no separate enabled flag (mirrors the backend). */
+  htfFilters: HtfFilterEntry[];
+  setHtfFilters: (v: HtfFilterEntry[] | ((prev: HtfFilterEntry[]) => HtfFilterEntry[])) => void;
 
   stopType: StopType;
   setStopType: (v: StopType) => void;
@@ -105,7 +108,7 @@ export function useBuilderDraft(): BuilderDraft {
 }
 
 function mapApiPathToLocalKey(path: string): string | null {
-  if (path.startsWith("htf_filter")) return "htf_filter.timeframe";
+  if (path.startsWith("htf_filters")) return "htf_filters";
   if (path.startsWith("entry_long")) return "entry_long";
   if (path.startsWith("entry_short")) return "entry_short";
   if (path.startsWith("exit_timeframe")) return "exit_timeframe";
@@ -133,9 +136,7 @@ export function BuilderDraftProvider({ children }: { children: React.ReactNode }
   const [entryShort, setEntryShort] = useState<RuleGroup>(EMPTY_RULE_GROUP);
   const [exitShort, setExitShort] = useState<RuleGroup>(EMPTY_RULE_GROUP);
 
-  const [htfEnabled, setHtfEnabled] = useState(false);
-  const [htfTimeframe, setHtfTimeframe] = useState("day");
-  const [htfRules, setHtfRules] = useState<RuleGroup>(EMPTY_RULE_GROUP);
+  const [htfFilters, setHtfFilters] = useState<HtfFilterEntry[]>([]);
 
   const [stopType, setStopType] = useState<StopType>(DEFAULT_RISK.stop.type as StopType);
   const [stopPct, setStopPct] = useState(5);
@@ -170,15 +171,9 @@ export function BuilderDraftProvider({ children }: { children: React.ReactNode }
     setEntryShort(config.entry_short ?? EMPTY_RULE_GROUP);
     setExitShort(config.exit_short ?? EMPTY_RULE_GROUP);
 
-    if (config.htf_filter?.enabled) {
-      setHtfEnabled(true);
-      setHtfTimeframe(config.htf_filter.timeframe ?? "day");
-      setHtfRules({ all: config.htf_filter.all });
-    } else {
-      setHtfEnabled(false);
-      setHtfTimeframe("day");
-      setHtfRules(EMPTY_RULE_GROUP);
-    }
+    setHtfFilters(
+      (config.htf_filters ?? []).map((hf) => ({ timeframe: hf.timeframe, rules: { all: hf.all } }))
+    );
 
     const stop = config.risk.stop;
     setStopType(stop.type);
@@ -221,9 +216,7 @@ export function BuilderDraftProvider({ children }: { children: React.ReactNode }
     setExitLong(EMPTY_RULE_GROUP);
     setEntryShort(EMPTY_RULE_GROUP);
     setExitShort(EMPTY_RULE_GROUP);
-    setHtfEnabled(false);
-    setHtfTimeframe("day");
-    setHtfRules(EMPTY_RULE_GROUP);
+    setHtfFilters([]);
     setStopType(DEFAULT_RISK.stop.type as StopType);
     setStopPct(5);
     setAtrPeriod(DEFAULT_RISK.stop.period ?? 14);
@@ -267,11 +260,10 @@ export function BuilderDraftProvider({ children }: { children: React.ReactNode }
         timeframe,
         entryLong,
         entryShort,
-        htfEnabled,
-        htfTimeframe,
+        htfFilters,
         exitTimeframe,
       }),
-    [direction, timeframe, entryLong, entryShort, htfEnabled, htfTimeframe, exitTimeframe]
+    [direction, timeframe, entryLong, entryShort, htfFilters, exitTimeframe]
   );
 
   const fieldErrors = { ...apiFieldErrors, ...draftErrors };
@@ -299,9 +291,7 @@ export function BuilderDraftProvider({ children }: { children: React.ReactNode }
       exit_long: direction !== "short" && exitLong.all.length > 0 ? exitLong : null,
       entry_short: direction !== "long" ? entryShort : null,
       exit_short: direction !== "long" && exitShort.all.length > 0 ? exitShort : null,
-      htf_filter: htfEnabled
-        ? { enabled: true, timeframe: htfTimeframe, all: htfRules.all }
-        : { enabled: false, timeframe: null, all: [] },
+      htf_filters: htfFilters.map((hf) => ({ timeframe: hf.timeframe, all: hf.rules.all })),
       risk: {
         stop,
         target: { type: "rr", ratio: targetRR },
@@ -372,9 +362,7 @@ export function BuilderDraftProvider({ children }: { children: React.ReactNode }
     exitLong, setExitLong,
     entryShort, setEntryShort,
     exitShort, setExitShort,
-    htfEnabled, setHtfEnabled,
-    htfTimeframe, setHtfTimeframe,
-    htfRules, setHtfRules,
+    htfFilters, setHtfFilters,
     stopType, setStopType,
     stopPct, setStopPct,
     atrPeriod, setAtrPeriod,

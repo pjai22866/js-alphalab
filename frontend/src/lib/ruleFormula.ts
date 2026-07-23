@@ -400,7 +400,10 @@ function splitOnWord(tokens: Token[], word: string): Token[][] {
 
 export interface ParsedFormula {
   group: RuleGroup;
-  htf: { timeframe: string; rules: RuleGroup } | null;
+  /** One entry per distinct higher timeframe referenced in the formula
+   * (e.g. both ", daily" and ", 1h" in the same entry rule) -- empty when
+   * none were used. Each is ANDed as its own independent gate. */
+  htf: { timeframe: string; rules: RuleGroup }[];
   /** Set only when qualifierMode is "exit_tf" and the formula carried an
    * inline qualifier -- the exit rule as a whole should evaluate on this
    * (finer-or-equal) timeframe instead of the base one. */
@@ -425,7 +428,7 @@ export function parseFormula(
   qualifierMode: QualifierMode
 ): ParsedFormula {
   const trimmed = text.trim();
-  if (!trimmed) return { group: { all: [] }, htf: null, exitTimeframe: null };
+  if (!trimmed) return { group: { all: [] }, htf: [], exitTimeframe: null };
 
   const tokens = tokenize(trimmed);
   const andGroups = splitOnWord(tokens, "and");
@@ -446,8 +449,7 @@ export function parseFormula(
   });
 
   const baseItems: (Condition | { any: Condition[] })[] = [];
-  const htfItems: Condition[] = [];
-  let htfTimeframe: string | null = null;
+  const htfItemsByTimeframe = new Map<string, Condition[]>();
   let exitTimeframe: string | null = null;
 
   for (const clause of clauses) {
@@ -471,16 +473,21 @@ export function parseFormula(
 
     if (qualifierMode === "htf") {
       if (isQualified) {
-        if (htfTimeframe && htfTimeframe !== qualifier) {
+        if (isFinerOrEqual(qualifier, baseTimeframe)) {
           throw new FormulaParseError(
-            `A formula can only reference one higher timeframe at a time (found both "${htfTimeframe}" and "${qualifier}")`
+            `HTF timeframe "${qualifier}" must be strictly coarser than "${baseTimeframe}" -- ` +
+              `an HTF filter gates entries using a HIGHER timeframe, not the same or a finer one`
           );
         }
-        htfTimeframe = qualifier;
         if (items.length > 1) {
           throw new FormulaParseError("An OR group can't be routed into the HTF filter -- use a single condition");
         }
-        htfItems.push(items[0].condition);
+        const existing = htfItemsByTimeframe.get(qualifier);
+        if (existing) {
+          existing.push(items[0].condition);
+        } else {
+          htfItemsByTimeframe.set(qualifier, [items[0].condition]);
+        }
         continue;
       }
       baseItems.push(Array.isArray(clause) ? { any: items.map((i) => i.condition) } : clause.condition);
@@ -509,7 +516,10 @@ export function parseFormula(
 
   return {
     group: { all: baseItems },
-    htf: htfTimeframe ? { timeframe: htfTimeframe, rules: { all: htfItems } } : null,
+    htf: Array.from(htfItemsByTimeframe.entries()).map(([timeframe, items]) => ({
+      timeframe,
+      rules: { all: items },
+    })),
     exitTimeframe,
   };
 }
@@ -542,7 +552,7 @@ function stringifyCondition(cond: Condition, qualifier: string | null): string {
 
 export function stringifyRuleGroup(
   group: RuleGroup,
-  htf?: { timeframe: string; rules: RuleGroup } | null
+  htf?: { timeframe: string; rules: RuleGroup }[] | null
 ): string {
   const parts: string[] = [];
   for (const item of group.all) {
@@ -553,9 +563,11 @@ export function stringifyRuleGroup(
     }
   }
   if (htf) {
-    for (const item of htf.rules.all) {
-      if ("any" in item) continue;
-      parts.push(stringifyCondition(item, htf.timeframe));
+    for (const htfEntry of htf) {
+      for (const item of htfEntry.rules.all) {
+        if ("any" in item) continue;
+        parts.push(stringifyCondition(item, htfEntry.timeframe));
+      }
     }
   }
   return parts.join(" and ");

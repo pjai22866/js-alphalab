@@ -12,8 +12,8 @@ PriceField = Literal["open", "high", "low", "close", "volume"]
 Direction = Literal["long", "short", "both"]
 
 # Ascending granularity: index 0 is finest. Shared by any cross-field check
-# comparing two timeframes (exit_timeframe vs timeframe today; htf_filter
-# could adopt the same comparator later).
+# comparing two timeframes (exit_timeframe vs timeframe, htf_filters vs
+# timeframe).
 TIMEFRAME_RANK = {tf: i for i, tf in enumerate(TIMEFRAMES)}
 
 
@@ -74,15 +74,14 @@ class RuleGroup(BaseModel):
 
 
 class HTFFilter(BaseModel):
-    enabled: bool = False
-    timeframe: str | None = None
-    all: list[Condition | AnyGroup] = Field(default_factory=list)
+    """One higher-timeframe gate. Presence in StrategyConfig.htf_filters is
+    what makes it active -- there's no separate 'enabled' flag; an entry you
+    don't want gating anymore is simply removed from the list."""
 
-    @model_validator(mode="after")
-    def check_timeframe_if_enabled(self):
-        if self.enabled and not self.timeframe:
-            raise ValueError("htf_filter.enabled=true requires a 'timeframe'")
-        return self
+    model_config = {"extra": "forbid"}
+
+    timeframe: str
+    all: list[Condition | AnyGroup] = Field(default_factory=list)
 
 
 class DateRange(BaseModel):
@@ -93,6 +92,8 @@ class DateRange(BaseModel):
 
 
 class StrategyConfig(BaseModel):
+    model_config = {"extra": "forbid"}
+
     name: str
     version: int = 1
     universe: str = "nifty500"
@@ -104,7 +105,7 @@ class StrategyConfig(BaseModel):
     exit_long: RuleGroup | None = None
     entry_short: RuleGroup | None = None
     exit_short: RuleGroup | None = None
-    htf_filter: HTFFilter = Field(default_factory=HTFFilter)
+    htf_filters: list[HTFFilter] = Field(default_factory=list)
     risk: RiskConfig | None = None
 
     @model_validator(mode="after")
@@ -116,8 +117,23 @@ class StrategyConfig(BaseModel):
                 f"direction='{self.direction}' requires explicit 'entry_short' rules "
                 "(D031: never auto-mirrored from entry_long)"
             )
-        if self.htf_filter.enabled and self.htf_filter.timeframe == self.timeframe:
-            raise ValueError("htf_filter.timeframe must differ from the base timeframe")
+        return self
+
+    @model_validator(mode="after")
+    def check_htf_filters(self):
+        timeframes = [hf.timeframe for hf in self.htf_filters]
+        if len(set(timeframes)) != len(timeframes):
+            dupes = sorted({tf for tf in timeframes if timeframes.count(tf) > 1})
+            raise ValueError(
+                f"htf_filters has duplicate timeframe(s) {dupes} -- combine their "
+                "conditions into a single htf_filters entry for that timeframe instead"
+            )
+        for hf in self.htf_filters:
+            if is_finer_or_equal(hf.timeframe, self.timeframe):
+                raise ValueError(
+                    f"htf_filters timeframe ('{hf.timeframe}') must be strictly coarser than "
+                    f"the base timeframe ('{self.timeframe}')"
+                )
         return self
 
     @model_validator(mode="after")

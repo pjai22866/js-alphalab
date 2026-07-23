@@ -4,7 +4,7 @@ import { FormulaParseError, parseFormula, ParsedFormula, QualifierMode, stringif
 
 export interface RuleFormulaBarProps {
   group: RuleGroup;
-  htf?: { timeframe: string; rules: RuleGroup } | null;
+  htf?: { timeframe: string; rules: RuleGroup }[] | null;
   onParsed: (result: ParsedFormula) => void;
   baseTimeframe: string;
   qualifierMode?: QualifierMode;

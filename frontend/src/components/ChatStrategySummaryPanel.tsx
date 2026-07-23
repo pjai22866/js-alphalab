@@ -10,7 +10,7 @@ export interface ChatSummaryState {
   exitLong?: RuleGroup | "skipped";
   entryShort?: RuleGroup;
   exitShort?: RuleGroup | "skipped";
-  htf?: { timeframe: string; rules: RuleGroup } | "skipped";
+  htf?: { timeframe: string; rules: RuleGroup }[] | "skipped";
   stopType?: "fixed" | "atr" | "swing";
   stopPct?: number;
   atrPeriod?: number;
@@ -93,12 +93,24 @@ export default function ChatStrategySummaryPanel({ state }: { state: ChatSummary
         </>
       )}
 
-      <Row label="HTF filter">
-        {state.htf === "skipped"
-          ? "off (skipped)"
-          : state.htf
-          ? `gated by ${state.htf.timeframe}: ${stringifyRuleGroup(state.htf.rules)}`
-          : <Pending />}
+      <Row label="HTF filters">
+        {state.htf === "skipped" ? (
+          "off (skipped)"
+        ) : state.htf ? (
+          state.htf.length > 0 ? (
+            <div className="flex flex-col gap-1">
+              {state.htf.map((hf) => (
+                <div key={hf.timeframe}>
+                  gated by {hf.timeframe}: {stringifyRuleGroup(hf.rules)}
+                </div>
+              ))}
+            </div>
+          ) : (
+            "off"
+          )
+        ) : (
+          <Pending />
+        )}
       </Row>
 
       <Row label="Stop loss">{stopIsAnswered(state) ? stopSummary(state) : <Pending />}</Row>

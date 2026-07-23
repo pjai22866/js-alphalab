@@ -12,11 +12,10 @@ export interface StrategyConfig {
   exit_long?: RuleGroup | null;
   entry_short?: RuleGroup | null;
   exit_short?: RuleGroup | null;
-  htf_filter?: {
-    enabled: boolean;
-    timeframe?: string | null;
+  htf_filters?: {
+    timeframe: string;
     all: (Condition | { any: Condition[] })[];
-  };
+  }[];
   risk: RiskConfig;
 }
 
@@ -131,7 +130,7 @@ interface PydanticValidationError {
 }
 
 export interface FieldError {
-  /** Dot-joined path, e.g. "htf_filter.timeframe". Empty for whole-config errors. */
+  /** Dot-joined path, e.g. "htf_filters.0.timeframe". Empty for whole-config errors. */
   path: string;
   message: string;
 }

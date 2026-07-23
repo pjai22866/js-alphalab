@@ -53,16 +53,17 @@ def evaluate_rule_group(context: EvalContext, rule_group: RuleGroup) -> pd.Serie
 
 
 def evaluate_htf_filter(df: pd.DataFrame, htf_df: pd.DataFrame, htf_filter: HTFFilter) -> pd.Series:
-    """Evaluates the HTF gate on the last CLOSED higher-timeframe candle only
+    """Evaluates one HTF gate on the last CLOSED higher-timeframe candle only
     (D019). A lower-tf bar at time T is matched against the HTF bar whose
     `available_from` (= the *next* HTF bar's open time, i.e. when it actually
     closes) is <= T -- never the HTF bar merely *open* by T, which would leak
     same-period future information. Driven by real data gaps via
     merge_asof, not an assumed calendar.
-    """
-    if not htf_filter.enabled:
-        return pd.Series(True, index=df.index)
 
+    Called once per entry in config.htf_filters (see generate_signals) --
+    presence in that list is what makes a gate active, there's no separate
+    enabled flag to check here.
+    """
     htf_context = EvalContext(htf_df)
     htf_signal = evaluate_rule_group(htf_context, RuleGroup(all=htf_filter.all))
 
@@ -90,10 +91,18 @@ def evaluate_htf_filter(df: pd.DataFrame, htf_df: pd.DataFrame, htf_filter: HTFF
 def generate_signals(
     df: pd.DataFrame,
     config: StrategyConfig,
-    htf_df: pd.DataFrame | None = None,
+    htf_data: dict[str, pd.DataFrame] | None = None,
     exit_df: pd.DataFrame | None = None,
 ) -> dict:
-    """`exit_df` is the (optional, finer-or-equal) exit_timeframe frame. When
+    """`htf_data` maps HTF timeframe -> that timeframe's candle frame for this
+    symbol (only the timeframes referenced in config.htf_filters need to be
+    present). Every configured HTF filter must pass -- gates are ANDed
+    together, so an entry only fires when all of them agree. If a symbol is
+    missing data for a configured HTF timeframe, that gate can't be verified
+    and fails safe (no entries for this symbol) rather than being silently
+    skipped -- consistent with never trading on an unconfirmed condition.
+
+    `exit_df` is the (optional, finer-or-equal) exit_timeframe frame. When
     provided, exit_long/exit_short are evaluated against their own EvalContext
     over exit_df instead of the base df -- a separate frame with its own
     indicator values and its own warmup/NaN mask, since it's a different
@@ -102,9 +111,15 @@ def generate_signals(
     as before: same context, same df, same mask as entry rules.
     """
     context = EvalContext(df)
-    htf_gate = evaluate_htf_filter(df, htf_df, config.htf_filter) if htf_df is not None else pd.Series(
-        True, index=df.index
-    )
+
+    htf_gate = pd.Series(True, index=df.index)
+    for hf in config.htf_filters:
+        htf_df = htf_data.get(hf.timeframe) if htf_data else None
+        if htf_df is None:
+            htf_gate = pd.Series(False, index=df.index)
+            break
+        htf_gate = htf_gate & evaluate_htf_filter(df, htf_df, hf)
+
     exit_context = EvalContext(exit_df) if exit_df is not None else context
 
     result: dict = {}

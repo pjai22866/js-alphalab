@@ -38,7 +38,7 @@ export interface ParsedStrategySpec {
   exitLong: RuleGroup;
   entryShort: RuleGroup;
   exitShort: RuleGroup;
-  htf: { timeframe: string; rules: RuleGroup } | null;
+  htf: { timeframe: string; rules: RuleGroup }[];
 }
 
 function resolveTimeframe(raw: string, lineForError: string): string {
@@ -151,7 +151,7 @@ export function parseStrategySpec(text: string): ParsedStrategySpec {
   let exitLong: RuleGroup = EMPTY_GROUP;
   let entryShort: RuleGroup = EMPTY_GROUP;
   let exitShort: RuleGroup = EMPTY_GROUP;
-  let htf: { timeframe: string; rules: RuleGroup } | null = null;
+  let htf: { timeframe: string; rules: RuleGroup }[] = [];
 
   function parseRuleLine(line: SpecLine, allowHtf: boolean): RuleGroup {
     try {
@@ -159,7 +159,7 @@ export function parseStrategySpec(text: string): ParsedStrategySpec {
       if (parsed.group.all.length === 0) {
         throw new FormulaParseError("at least one condition is required");
       }
-      if (parsed.htf) htf = parsed.htf;
+      if (parsed.htf.length > 0) htf = htf.concat(parsed.htf);
       return parsed.group;
     } catch (err) {
       const msg = err instanceof FormulaParseError ? err.message : String(err);

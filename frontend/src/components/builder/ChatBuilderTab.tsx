@@ -7,7 +7,7 @@ import Pill from "@/components/Pill";
 import { Condition, RuleGroup, StrategyConfig } from "@/lib/api";
 import { useBuilderDraft } from "@/lib/builderDraft";
 import { DEFAULT_RISK } from "@/lib/presets";
-import { FormulaParseError, parseFormula } from "@/lib/ruleFormula";
+import { FormulaParseError, isFinerOrEqual, parseFormula } from "@/lib/ruleFormula";
 import { parseStrategySpec } from "@/lib/strategySpec";
 
 const PASTE_PLACEHOLDER = `timeframe: 1h
@@ -40,6 +40,7 @@ type Phase =
   | "htf_ask"
   | "htf_timeframe"
   | "htf_condition"
+  | "htf_more"
   | "stop_type"
   | "stop_fixed_pct"
   | "stop_atr_period"
@@ -158,10 +159,8 @@ export default function ChatBuilderTab({ onSwitchToWizard }: { onSwitchToWizard:
       draft.setExitLong(spec.exitLong);
       draft.setEntryShort(spec.entryShort);
       draft.setExitShort(spec.exitShort);
-      if (spec.htf) {
-        draft.setHtfEnabled(true);
-        draft.setHtfTimeframe(spec.htf.timeframe);
-        draft.setHtfRules(spec.htf.rules);
+      if (spec.htf.length > 0) {
+        draft.setHtfFilters(spec.htf);
       }
       // Paste resolves everything in one shot -- nothing is "pending"
       // anymore, so mark every tracked field as answered/decided.
@@ -231,10 +230,8 @@ export default function ChatBuilderTab({ onSwitchToWizard }: { onSwitchToWizard:
       if (parsed.group.all.length === 0) throw new FormulaParseError("Enter at least one condition.");
       const setEntry = side === "long" ? draft.setEntryLong : draft.setEntryShort;
       setEntry((prev) => mergeCondition(prev, parsed.group, entryCombinator));
-      if (parsed.htf && side === "long") {
-        draft.setHtfEnabled(true);
-        draft.setHtfTimeframe(parsed.htf.timeframe);
-        draft.setHtfRules(parsed.htf.rules);
+      if (parsed.htf.length > 0 && side === "long") {
+        draft.setHtfFilters((prev) => prev.concat(parsed.htf));
         setHtfAsked(true);
       }
       setConditionError(null);
@@ -316,7 +313,6 @@ export default function ChatBuilderTab({ onSwitchToWizard }: { onSwitchToWizard:
 
   function submitHtfAsk(add: boolean) {
     if (!add) {
-      draft.setHtfEnabled(false);
       setHtfAsked(true);
       appendUser("Skip HTF filter");
       goTo("stop_type", "Now risk. What kind of stop-loss -- fixed %, ATR-based, or swing-low?");
@@ -326,9 +322,18 @@ export default function ChatBuilderTab({ onSwitchToWizard }: { onSwitchToWizard:
     goTo("htf_timeframe", "Which higher timeframe should gate entries?");
   }
 
+  function htfTimeframesAvailable(): string[] {
+    const used = new Set(draft.htfFilters.map((hf) => hf.timeframe));
+    return TIMEFRAMES.filter((tf) => !isFinerOrEqual(tf, draft.timeframe) && !used.has(tf));
+  }
+
   function submitHtfTimeframe(value: string) {
-    if (!TIMEFRAMES.includes(value) || value === draft.timeframe) {
-      setConditionError(`Pick a timeframe other than the base (${draft.timeframe}).`);
+    if (!TIMEFRAMES.includes(value) || isFinerOrEqual(value, draft.timeframe)) {
+      setConditionError(`Pick a timeframe strictly coarser than the base (${draft.timeframe}).`);
+      return;
+    }
+    if (draft.htfFilters.some((hf) => hf.timeframe === value)) {
+      setConditionError(`You already have an HTF filter for ${value} -- pick a different timeframe.`);
       return;
     }
     setConditionError(null);
@@ -342,17 +347,25 @@ export default function ChatBuilderTab({ onSwitchToWizard }: { onSwitchToWizard:
     try {
       const parsed = parseFormula(text, htfTimeframeDraft ?? "day", "none");
       if (parsed.group.all.length === 0) throw new FormulaParseError("Enter at least one condition.");
-      draft.setHtfEnabled(true);
-      draft.setHtfTimeframe(htfTimeframeDraft!);
-      draft.setHtfRules(parsed.group);
+      draft.setHtfFilters((prev) => [...prev, { timeframe: htfTimeframeDraft!, rules: parsed.group }]);
       setHtfAsked(true);
       setConditionError(null);
       appendUser(text);
       setFreeText("");
-      goTo("stop_type", "Now risk. What kind of stop-loss -- fixed %, ATR-based, or swing-low?");
+      goTo("htf_more", "Added. Add another HTF timeframe, or move on?");
     } catch (err) {
       setConditionError(err instanceof FormulaParseError ? err.message : String(err));
     }
+  }
+
+  function submitHtfMore(choice: "add" | "done") {
+    if (choice === "done") {
+      appendUser("Done with HTF filters");
+      goTo("stop_type", "Now risk. What kind of stop-loss -- fixed %, ATR-based, or swing-low?");
+      return;
+    }
+    appendUser("Add another HTF timeframe");
+    goTo("htf_timeframe", "Which higher timeframe should gate entries?");
   }
 
   function submitStopType(value: "fixed" | "atr" | "swing") {
@@ -594,11 +607,24 @@ export default function ChatBuilderTab({ onSwitchToWizard }: { onSwitchToWizard:
       case "htf_timeframe":
         return (
           <div className="flex flex-wrap gap-2">
-            {TIMEFRAMES.filter((tf) => tf !== draft.timeframe).map((tf) => (
+            {htfTimeframesAvailable().map((tf) => (
               <Pill key={tf} active={false} onClick={() => submitHtfTimeframe(tf)}>
                 {tf}
               </Pill>
             ))}
+          </div>
+        );
+      case "htf_more":
+        return (
+          <div className="flex flex-wrap gap-2">
+            {htfTimeframesAvailable().length > 0 && (
+              <Pill active={false} onClick={() => submitHtfMore("add")}>
+                + Add another HTF timeframe
+              </Pill>
+            )}
+            <Pill active={false} onClick={() => submitHtfMore("done")}>
+              Done
+            </Pill>
           </div>
         );
       case "stop_type":
@@ -715,11 +741,7 @@ export default function ChatBuilderTab({ onSwitchToWizard }: { onSwitchToWizard:
             exitLong: !exitLongAsked ? undefined : draft.exitLong.all.length > 0 ? draft.exitLong : "skipped",
             entryShort: draft.entryShort.all.length > 0 ? draft.entryShort : undefined,
             exitShort: !exitShortAsked ? undefined : draft.exitShort.all.length > 0 ? draft.exitShort : "skipped",
-            htf: !htfAsked
-              ? undefined
-              : draft.htfEnabled
-              ? { timeframe: draft.htfTimeframe, rules: draft.htfRules }
-              : "skipped",
+            htf: !htfAsked ? undefined : draft.htfFilters.length > 0 ? draft.htfFilters : "skipped",
             stopType: answered.stop ? draft.stopType : undefined,
             stopPct: draft.stopPct,
             atrPeriod: draft.atrPeriod,

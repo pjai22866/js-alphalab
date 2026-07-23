@@ -6,8 +6,7 @@ export interface ValidationInput {
   timeframe: string;
   entryLong: RuleGroup;
   entryShort: RuleGroup;
-  htfEnabled: boolean;
-  htfTimeframe: string;
+  htfFilters: { timeframe: string }[];
   exitTimeframe: string | null;
 }
 
@@ -25,8 +24,15 @@ export function validateStrategyDraft(input: ValidationInput): Record<string, st
   if ((input.direction === "short" || input.direction === "both") && input.entryShort.all.length === 0) {
     errors.entry_short = "Entry rules (short) needs at least one condition before you can run this.";
   }
-  if (input.htfEnabled && input.htfTimeframe === input.timeframe) {
-    errors["htf_filter.timeframe"] = "HTF filter timeframe must differ from the base timeframe.";
+  const coarserViolation = input.htfFilters.find((hf) => isFinerOrEqual(hf.timeframe, input.timeframe));
+  if (coarserViolation) {
+    errors.htf_filters = `HTF filter timeframe (${coarserViolation.timeframe}) must be strictly coarser than the base timeframe (${input.timeframe}).`;
+  } else {
+    const seen = new Set<string>();
+    const dupe = input.htfFilters.find((hf) => (seen.has(hf.timeframe) ? true : (seen.add(hf.timeframe), false)));
+    if (dupe) {
+      errors.htf_filters = `HTF filters has more than one entry for "${dupe.timeframe}" -- combine their conditions into a single entry for that timeframe instead.`;
+    }
   }
   if (
     input.exitTimeframe &&

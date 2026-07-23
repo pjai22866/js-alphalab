@@ -1,7 +1,7 @@
 from datetime import date
 
 from app.engines.strategy.schema import validate_config
-from app.engines.strategy.evaluator import evaluate_htf_filter
+from app.engines.strategy.evaluator import evaluate_htf_filter, generate_signals
 
 # Confirmed discriminating case: same-day HTF condition (False) differs from the
 # previous day's (True). If the hourly bars on this date show the previous day's
@@ -20,18 +20,19 @@ def _htf_config():
             "entry_long": {
                 "all": [{"left": {"price": "close"}, "op": "gt", "right": {"const": 0}}]
             },
-            "htf_filter": {
-                "enabled": True,
-                "timeframe": "day",
-                "all": [{"left": {"ind": "ema", "period": 5}, "op": "rising", "bars": 2}],
-            },
+            "htf_filters": [
+                {
+                    "timeframe": "day",
+                    "all": [{"left": {"ind": "ema", "period": 5}, "op": "rising", "bars": 2}],
+                }
+            ],
         }
     )
 
 
 def test_htf_gate_uses_previous_closed_bar_not_same_day(three60one_daily, three60one_1h):
     config = _htf_config()
-    gate = evaluate_htf_filter(three60one_1h, three60one_daily, config.htf_filter)
+    gate = evaluate_htf_filter(three60one_1h, three60one_daily, config.htf_filters[0])
 
     hourly_mask = three60one_1h["ts"].dt.date == DISCRIMINATING_DAY
     hourly_gate_values = gate[hourly_mask]
@@ -42,7 +43,7 @@ def test_htf_gate_uses_previous_closed_bar_not_same_day(three60one_daily, three6
     assert hourly_gate_values.all()
 
 
-def test_htf_filter_disabled_returns_all_true(three60one_1h):
+def test_no_htf_filters_configured_leaves_entries_ungated(three60one_1h):
     config = validate_config(
         {
             "name": "no htf",
@@ -54,5 +55,8 @@ def test_htf_filter_disabled_returns_all_true(three60one_1h):
             },
         }
     )
-    gate = evaluate_htf_filter(three60one_1h, None, config.htf_filter)
-    assert gate.all()
+    assert config.htf_filters == []
+    signals = generate_signals(three60one_1h, config)
+    # entry_long is "close > 0" (always true) with no HTF gate -- every bar
+    # should fire, proving an empty htf_filters list doesn't block anything.
+    assert signals["entry_long"].all()

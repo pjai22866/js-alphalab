@@ -53,11 +53,12 @@ def run_backtest_job(run_id: int) -> None:
         symbol_data = load_candle_data(
             db, config.timeframe, config.date_range.from_, config.date_range.to
         )
-        htf_data = None
-        if config.htf_filter.enabled:
-            htf_data = load_candle_data(
-                db, config.htf_filter.timeframe, config.date_range.from_, config.date_range.to
+        htf_data = {
+            hf.timeframe: load_candle_data(
+                db, hf.timeframe, config.date_range.from_, config.date_range.to
             )
+            for hf in config.htf_filters
+        }
         exit_data = None
         if config.exit_timeframe is not None and config.exit_timeframe != config.timeframe:
             exit_data = load_candle_data(

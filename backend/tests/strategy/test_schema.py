@@ -117,8 +117,132 @@ def test_any_group_cannot_nest_another_any_group():
         )
 
 
-def test_htf_filter_requires_different_timeframe():
-    with pytest.raises(ValidationError, match="must differ"):
+def test_htf_filters_defaults_to_empty_list():
+    config = validate_config(
+        {
+            **BASE,
+            "direction": "long",
+            "entry_long": {
+                "all": [{"left": {"price": "close"}, "op": "gt", "right": {"const": 0}}]
+            },
+        }
+    )
+    assert config.htf_filters == []
+
+
+def test_htf_filters_single_entry_is_valid():
+    config = validate_config(
+        {
+            **BASE,
+            "timeframe": "1h",
+            "direction": "long",
+            "entry_long": {
+                "all": [{"left": {"price": "close"}, "op": "gt", "right": {"const": 0}}]
+            },
+            "htf_filters": [
+                {
+                    "timeframe": "day",
+                    "all": [{"left": {"ind": "ema", "period": 50}, "op": "rising", "bars": 3}],
+                }
+            ],
+        }
+    )
+    assert len(config.htf_filters) == 1
+    assert config.htf_filters[0].timeframe == "day"
+
+
+def test_htf_filters_multiple_distinct_entries_is_valid():
+    config = validate_config(
+        {
+            **BASE,
+            "timeframe": "15m",
+            "direction": "long",
+            "entry_long": {
+                "all": [{"left": {"price": "close"}, "op": "gt", "right": {"const": 0}}]
+            },
+            "htf_filters": [
+                {
+                    "timeframe": "day",
+                    "all": [{"left": {"price": "close"}, "op": "gt", "right": {"const": 0}}],
+                },
+                {
+                    "timeframe": "1h",
+                    "all": [{"left": {"ind": "rsi", "period": 14}, "op": "gt", "right": {"const": 40}}],
+                },
+            ],
+        }
+    )
+    assert {hf.timeframe for hf in config.htf_filters} == {"day", "1h"}
+
+
+def test_htf_filters_rejects_timeframe_equal_to_base():
+    with pytest.raises(ValidationError, match="must be strictly coarser"):
+        validate_config(
+            {
+                **BASE,
+                "direction": "long",
+                "entry_long": {
+                    "all": [{"left": {"price": "close"}, "op": "gt", "right": {"const": 0}}]
+                },
+                "htf_filters": [
+                    {
+                        "timeframe": "day",
+                        "all": [{"left": {"ind": "ema", "period": 50}, "op": "rising", "bars": 3}],
+                    }
+                ],
+            }
+        )
+
+
+def test_htf_filters_rejects_timeframe_finer_than_base():
+    with pytest.raises(ValidationError, match="must be strictly coarser"):
+        validate_config(
+            {
+                **BASE,
+                "timeframe": "1h",
+                "direction": "long",
+                "entry_long": {
+                    "all": [{"left": {"price": "close"}, "op": "gt", "right": {"const": 0}}]
+                },
+                "htf_filters": [
+                    {
+                        "timeframe": "15m",
+                        "all": [{"left": {"ind": "ema", "period": 50}, "op": "rising", "bars": 3}],
+                    }
+                ],
+            }
+        )
+
+
+def test_htf_filters_rejects_duplicate_timeframes():
+    with pytest.raises(ValidationError, match="duplicate timeframe"):
+        validate_config(
+            {
+                **BASE,
+                "timeframe": "15m",
+                "direction": "long",
+                "entry_long": {
+                    "all": [{"left": {"price": "close"}, "op": "gt", "right": {"const": 0}}]
+                },
+                "htf_filters": [
+                    {
+                        "timeframe": "day",
+                        "all": [{"left": {"price": "close"}, "op": "gt", "right": {"const": 0}}],
+                    },
+                    {
+                        "timeframe": "day",
+                        "all": [{"left": {"ind": "rsi", "period": 14}, "op": "gt", "right": {"const": 40}}],
+                    },
+                ],
+            }
+        )
+
+
+def test_old_singular_htf_filter_shape_is_rejected():
+    # Clean-break design: the old singular htf_filter field no longer
+    # exists. extra="forbid" makes a stray old-shape config error clearly
+    # rather than silently dropping its HTF gate.
+    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
         validate_config(
             {
                 **BASE,

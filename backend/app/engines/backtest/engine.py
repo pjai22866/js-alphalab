@@ -55,7 +55,7 @@ def _empty_bool_series(index) -> pd.Series:
 def _precompute(
     symbol_data: dict[str, pd.DataFrame],
     config: StrategyConfig,
-    htf_data: dict[str, pd.DataFrame] | None,
+    htf_data: dict[str, dict[str, pd.DataFrame]] | None,
     exit_data: dict[str, pd.DataFrame] | None = None,
 ) -> dict[str, SymbolContext]:
     contexts: dict[str, SymbolContext] = {}
@@ -64,7 +64,18 @@ def _precompute(
 
     for symbol, raw_df in symbol_data.items():
         df = raw_df.sort_values("ts").reset_index(drop=True)
-        htf_df = htf_data.get(symbol) if htf_data else None
+
+        # htf_data is keyed by HTF timeframe, each holding a per-symbol dict
+        # (one entry per config.htf_filters item) -- gather this symbol's
+        # own frame for each configured timeframe it has data for. A missing
+        # timeframe here is handled inside generate_signals (fails that
+        # gate safe, doesn't crash the run).
+        symbol_htf_data: dict[str, pd.DataFrame] = {}
+        if htf_data:
+            for tf, per_symbol in htf_data.items():
+                raw_htf_df = per_symbol.get(symbol)
+                if raw_htf_df is not None and not raw_htf_df.empty:
+                    symbol_htf_data[tf] = raw_htf_df.sort_values("ts").reset_index(drop=True)
 
         exit_df = None
         if exit_data is not None:
@@ -75,7 +86,7 @@ def _precompute(
             # evaluating its exit rules on the base timeframe rather than
             # failing the whole run over one symbol's missing finer data.
 
-        signals = generate_signals(df, config, htf_df, exit_df)
+        signals = generate_signals(df, config, symbol_htf_data, exit_df)
         exit_index = exit_df.index if exit_df is not None else df.index
 
         ctx = SymbolContext(
@@ -220,7 +231,7 @@ def _close_trade(
 def run_backtest(
     symbol_data: dict[str, pd.DataFrame],
     config: StrategyConfig,
-    htf_data: dict[str, pd.DataFrame] | None = None,
+    htf_data: dict[str, dict[str, pd.DataFrame]] | None = None,
     exit_data: dict[str, pd.DataFrame] | None = None,
     on_progress: Callable[[int], None] | None = None,
 ) -> BacktestResult:

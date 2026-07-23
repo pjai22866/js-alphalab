@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import Card from "@/components/Card";
+import HtfFilterListEditor from "@/components/HtfFilterListEditor";
 import NumberField from "@/components/NumberField";
 import Pill from "@/components/Pill";
 import RuleFormulaBar from "@/components/RuleFormulaBar";
@@ -164,23 +165,13 @@ export default function VisualFlowTab() {
                           <div className="mb-3">
                             <RuleFormulaBar
                               group={draft.entryLong}
-                              htf={
-                                htfAwareSide === "long" && draft.htfEnabled
-                                  ? { timeframe: draft.htfTimeframe, rules: draft.htfRules }
-                                  : null
-                              }
+                              htf={htfAwareSide === "long" ? draft.htfFilters : null}
                               qualifierMode={htfAwareSide === "long" ? "htf" : "none"}
                               baseTimeframe={draft.timeframe}
                               onParsed={(result) => {
                                 draft.setEntryLong(result.group);
                                 if (htfAwareSide === "long") {
-                                  if (result.htf) {
-                                    draft.setHtfEnabled(true);
-                                    draft.setHtfTimeframe(result.htf.timeframe);
-                                    draft.setHtfRules(result.htf.rules);
-                                  } else {
-                                    draft.setHtfEnabled(false);
-                                  }
+                                  draft.setHtfFilters(result.htf);
                                 }
                               }}
                             />
@@ -199,23 +190,13 @@ export default function VisualFlowTab() {
                           <div className="mb-3">
                             <RuleFormulaBar
                               group={draft.entryShort}
-                              htf={
-                                htfAwareSide === "short" && draft.htfEnabled
-                                  ? { timeframe: draft.htfTimeframe, rules: draft.htfRules }
-                                  : null
-                              }
+                              htf={htfAwareSide === "short" ? draft.htfFilters : null}
                               qualifierMode={htfAwareSide === "short" ? "htf" : "none"}
                               baseTimeframe={draft.timeframe}
                               onParsed={(result) => {
                                 draft.setEntryShort(result.group);
                                 if (htfAwareSide === "short") {
-                                  if (result.htf) {
-                                    draft.setHtfEnabled(true);
-                                    draft.setHtfTimeframe(result.htf.timeframe);
-                                    draft.setHtfRules(result.htf.rules);
-                                  } else {
-                                    draft.setHtfEnabled(false);
-                                  }
+                                  draft.setHtfFilters(result.htf);
                                 }
                               }}
                             />
@@ -427,51 +408,12 @@ export default function VisualFlowTab() {
                   )}
 
                   {block === "filters" && (
-                    <div className="flex flex-col gap-3">
-                      <p className="text-xs text-text-secondary">
-                        Only take trades when a higher timeframe is also trending your way. Uses the
-                        last fully closed higher-timeframe bar, so it never looks ahead.
-                      </p>
-                      <div className="flex items-center gap-2 text-sm">
-                        Enabled
-                        <Pill active={!draft.htfEnabled} onClick={() => draft.setHtfEnabled(false)}>
-                          off
-                        </Pill>
-                        <Pill
-                          active={draft.htfEnabled}
-                          onClick={() => {
-                            draft.setHtfEnabled(true);
-                            if (draft.htfRules.all.length === 0) {
-                              draft.setHtfRules({
-                                all: [{ left: { ind: "ema", period: 50 }, op: "rising", bars: 3 }],
-                              });
-                            }
-                          }}
-                        >
-                          on
-                        </Pill>
-                      </div>
-                      {draft.htfEnabled && (
-                        <>
-                          <div className="flex flex-col gap-1">
-                            <div className="flex items-center gap-2 text-sm">
-                              HTF timeframe
-                              {TIMEFRAMES.filter((tf) => tf !== draft.timeframe).map((tf) => (
-                                <Pill
-                                  key={tf}
-                                  active={draft.htfTimeframe === tf}
-                                  onClick={() => draft.setHtfTimeframe(tf)}
-                                >
-                                  {tf}
-                                </Pill>
-                              ))}
-                            </div>
-                            <FieldError message={draft.fieldErrors["htf_filter.timeframe"]} />
-                          </div>
-                          <RuleGroupEditor value={draft.htfRules} onChange={draft.setHtfRules} />
-                        </>
-                      )}
-                    </div>
+                    <HtfFilterListEditor
+                      baseTimeframe={draft.timeframe}
+                      value={draft.htfFilters}
+                      onChange={draft.setHtfFilters}
+                      errorMessage={draft.fieldErrors.htf_filters}
+                    />
                   )}
                 </div>
               )}
